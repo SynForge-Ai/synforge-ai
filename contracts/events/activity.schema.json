@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synforge.ai/contracts/events/activity.schema.json",
+  "title": "SynForge activity event",
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "type": {
+      "enum": [
+        "stage.changed",
+        "step.summary",
+        "file.changed",
+        "command.started",
+        "command.output",
+        "check.completed",
+        "handoff.created",
+        "finding.raised",
+        "permission.requested",
+        "budget.warning",
+        "task.state_changed",
+        "contract.ready",
+        "passport.issued",
+        "review.decided",
+        "notification.created",
+        "employee.status_changed"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "employeeId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "v",
+    "seq",
+    "type",
+    "at",
+    "payload"
+  ],
+  "additionalProperties": false
+}

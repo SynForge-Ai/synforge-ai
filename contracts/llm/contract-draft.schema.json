@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synforge.ai/contracts/llm/contract-draft.schema.json",
+  "title": "SynForge work contract draft",
+  "type": "object",
+  "properties": {
+    "contract": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exclusions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "statement": {
+                "type": "string",
+                "minLength": 1
+              },
+              "method": {
+                "enum": [
+                  "test",
+                  "build",
+                  "scan",
+                  "review",
+                  "manual"
+                ]
+              }
+            },
+            "required": [
+              "statement",
+              "method"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "estimatedSteps": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "summary",
+        "steps",
+        "exclusions",
+        "criteria",
+        "assumptions",
+        "risks",
+        "estimatedSteps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "contract"
+  ],
+  "additionalProperties": false
+}

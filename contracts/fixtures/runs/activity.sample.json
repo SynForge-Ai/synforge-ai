@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "runId": "run-001",
+  "seq": 42,
+  "type": "check.completed",
+  "stage": "test",
+  "employeeId": "employee-001",
+  "at": "2026-12-27T10:00:00Z",
+  "payload": {
+    "kind": "test",
+    "status": "passed",
+    "count": 38
+  }
+}

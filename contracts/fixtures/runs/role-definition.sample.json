@@ -1,0 +1,40 @@
+{
+  "key": "software_engineer",
+  "version": 1,
+  "title": "AI Software Engineer",
+  "skills": [
+    "implement features",
+    "fix bugs",
+    "write tests",
+    "refactor"
+  ],
+  "limitations": [
+    "cannot merge",
+    "cannot deploy",
+    "cannot read secrets",
+    "supported stacks only"
+  ],
+  "taskTypes": [
+    "feature",
+    "bugfix",
+    "tests"
+  ],
+  "tools": [
+    "list_files",
+    "read_file",
+    "search_code",
+    "apply_patch",
+    "run_command",
+    "install_dependencies",
+    "git_diff",
+    "ask_user",
+    "report_done"
+  ],
+  "promptRef": "prompts/software_engineer.v1.md",
+  "modelRef": "${LLM_MODEL_CODER}",
+  "limits": {
+    "maxSteps": 80,
+    "maxFixRounds": 3,
+    "maxRunMinutes": 60
+  }
+}
