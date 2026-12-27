@@ -1,0 +1,22 @@
+name: Synforge AI Evaluation
+
+# Placeholder workflow (activates in Phase 5 / P5-02).
+# Kept valid and manual-only so GitHub Actions does not report an empty YAML file error.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    name: AI Evaluation (Pending P5-02)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Status notice
+        run: |
+          {
+            echo "### AI Evaluation — Not Active Yet"
+            echo "Placeholder workflow reserved for Piyush (P5-02: \`e2e/ai-eval/\` evaluation suites)."
+          } >> "$GITHUB_STEP_SUMMARY"
