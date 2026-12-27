@@ -80,6 +80,7 @@ jobs:
               return any(m in deps for m in markers)
 
           selected_dir = None
+          skip_reason = ""
           if configured:
               candidate = root / configured
               if (candidate / "package.json").is_file():
@@ -90,7 +91,8 @@ jobs:
               common_dirs = ["frontend", "apps/web", "web", "client", "ui"]
               for rel in common_dirs:
                   candidate = root / rel
-                  if (candidate / "package.json").is_file():
+                  pkg = candidate / "package.json"
+                  if pkg.is_file() and pkg.stat().st_size > 0:
                       selected_dir = candidate
                       break
 
@@ -104,7 +106,7 @@ jobs:
                       dirs[:] = sorted(d for d in dirs if d not in exclude_dirs)
                       if "package.json" in files:
                           pkg = Path(current_root) / "package.json"
-                          if is_frontend_pkg(pkg):
+                          if pkg.stat().st_size > 0 and is_frontend_pkg(pkg):
                               matches.append(Path(current_root))
                   if matches:
                       selected_dir = sorted(matches, key=lambda p: p.as_posix())[0]
@@ -112,56 +114,89 @@ jobs:
           outputs = {}
           if selected_dir is None:
               outputs["detected"] = "false"
+              outputs["skip_reason"] = "No non-empty frontend package.json found yet."
               print("No frontend module detected yet; Frontend CI will be skipped cleanly.")
           else:
               rel_dir = selected_dir.as_posix() or "."
-              pkg_data = read_json(selected_dir / "package.json")
-              scripts = pkg_data.get("scripts") if isinstance(pkg_data.get("scripts"), dict) else {}
-              pm_field = pkg_data.get("packageManager", "")
-              has_pm_field = isinstance(pm_field, str) and bool(pm_field.strip())
-
-              if (selected_dir / "pnpm-lock.yaml").is_file() or str(pm_field).startswith("pnpm@"):
-                  pm = "pnpm"
-                  lock = selected_dir / "pnpm-lock.yaml"
-              elif (selected_dir / "yarn.lock").is_file() or str(pm_field).startswith("yarn@"):
-                  pm = "yarn"
-                  lock = selected_dir / "yarn.lock"
+              pkg_path = selected_dir / "package.json"
+              pkg_data = read_json(pkg_path)
+              if not isinstance(pkg_data, dict) or not pkg_data:
+                  outputs["detected"] = "false"
+                  outputs["skip_reason"] = f"'{pkg_path.as_posix()}' is empty or invalid JSON placeholder."
+                  print(outputs["skip_reason"])
               else:
-                  pm = "npm"
-                  lock = selected_dir / "package-lock.json"
+                  scripts = pkg_data.get("scripts") if isinstance(pkg_data.get("scripts"), dict) else {}
+                  pm_field = pkg_data.get("packageManager", "")
+                  has_pm_field = isinstance(pm_field, str) and bool(pm_field.strip())
 
-              has_lockfile = lock.is_file()
-              node_version = os.environ.get("CONFIG_NODE_VERSION", "").strip()
-              if not node_version:
-                  for vf in (selected_dir / ".nvmrc", selected_dir / ".node-version", root / ".nvmrc", root / ".node-version"):
-                      if vf.is_file():
-                          val = vf.read_text(encoding="utf-8").strip()
-                          if val:
-                              node_version = val.splitlines()[0].strip()
-                              break
-              if not node_version:
-                  node_version = "lts/*"
+                  if (selected_dir / "pnpm-lock.yaml").is_file() or str(pm_field).startswith("pnpm@"):
+                      pm = "pnpm"
+                      lock = selected_dir / "pnpm-lock.yaml"
+                  elif (selected_dir / "yarn.lock").is_file() or str(pm_field).startswith("yarn@"):
+                      pm = "yarn"
+                      lock = selected_dir / "yarn.lock"
+                  else:
+                      pm = "npm"
+                      lock = selected_dir / "package-lock.json"
 
-              test_script = str(scripts.get("test", "")).strip()
-              has_test = bool(test_script) and "no test specified" not in test_script.lower()
-              has_tsconfig = (selected_dir / "tsconfig.json").is_file()
-              typecheck_script = "typecheck" if "typecheck" in scripts else ("type-check" if "type-check" in scripts else "")
+                  has_lockfile = lock.is_file()
+                  node_version = os.environ.get("CONFIG_NODE_VERSION", "").strip()
+                  if not node_version:
+                      for vf in (selected_dir / ".nvmrc", selected_dir / ".node-version", root / ".nvmrc", root / ".node-version"):
+                          if vf.is_file():
+                              val = vf.read_text(encoding="utf-8").strip()
+                              if val:
+                                  node_version = val.splitlines()[0].strip()
+                                  break
+                  if not node_version:
+                      node_version = "lts/*"
 
-              outputs.update({
-                  "detected": "true",
-                  "dir": rel_dir,
-                  "package_manager": pm,
-                  "has_pm_field": "true" if has_pm_field else "false",
-                  "has_lockfile": "true" if has_lockfile else "false",
-                  "lockfile_path": lock.as_posix() if has_lockfile else "",
-                  "node_version": node_version,
-                  "typecheck_script": typecheck_script,
-                  "has_tsconfig": "true" if has_tsconfig else "false",
-                  "has_lint": "true" if "lint" in scripts else "false",
-                  "has_test": "true" if has_test else "false",
-                  "has_build": "true" if "build" in scripts else "false",
-              })
-              print(f"Detected frontend module in '{rel_dir}' using '{pm}' (Node {node_version}).")
+                  test_script = str(scripts.get("test", "")).strip()
+                  has_test = bool(test_script) and "no test specified" not in test_script.lower()
+                  tsconfig_file = selected_dir / "tsconfig.json"
+                  has_tsconfig = tsconfig_file.is_file() and tsconfig_file.stat().st_size > 0
+                  typecheck_script = "typecheck" if "typecheck" in scripts else ("type-check" if "type-check" in scripts else "")
+                  has_typecheck = has_tsconfig and (bool(typecheck_script) or has_tsconfig)
+
+                  eslint_configs = (
+                      "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts",
+                      ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json", ".eslintrc.yml", ".eslintrc.yaml",
+                  )
+                  has_eslint_config = bool(pkg_data.get("eslintConfig")) or any(
+                      (selected_dir / cfg).is_file() and (selected_dir / cfg).stat().st_size > 0
+                      for cfg in eslint_configs
+                  )
+                  has_lint = ("lint" in scripts) and has_eslint_config
+
+                  index_html = selected_dir / "index.html"
+                  has_index_html = index_html.is_file() and index_html.stat().st_size > 0
+                  build_cmd = str(scripts.get("build", ""))
+                  build_needs_tsc = "tsc" in build_cmd
+                  has_build = ("build" in scripts) and has_index_html and (not build_needs_tsc or has_tsconfig)
+
+                  if not any((has_typecheck, has_lint, has_test, has_build)):
+                      outputs["detected"] = "false"
+                      outputs["skip_reason"] = (
+                          f"'{rel_dir}/package.json' detected, but scaffold is incomplete "
+                          "(missing non-empty tsconfig.json, ESLint config, index.html, or test script)."
+                      )
+                      print(outputs["skip_reason"])
+                  else:
+                      outputs.update({
+                          "detected": "true",
+                          "dir": rel_dir,
+                          "package_manager": pm,
+                          "has_pm_field": "true" if has_pm_field else "false",
+                          "has_lockfile": "true" if has_lockfile else "false",
+                          "lockfile_path": lock.as_posix() if has_lockfile else "",
+                          "node_version": node_version,
+                          "typecheck_script": typecheck_script if has_typecheck else "",
+                          "has_tsconfig": "true" if has_tsconfig else "false",
+                          "has_lint": "true" if has_lint else "false",
+                          "has_test": "true" if has_test else "false",
+                          "has_build": "true" if has_build else "false",
+                      })
+                      print(f"Detected frontend module in '{rel_dir}' using '{pm}' (Node {node_version}).")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               for k, v in outputs.items():
@@ -170,10 +205,12 @@ jobs:
 
       - name: Skip notice (no frontend module yet)
         if: steps.detect.outputs.detected != 'true'
+        env:
+          SKIP_REASON: ${{ steps.detect.outputs.skip_reason }}
         run: |
           {
             echo "### Frontend CI — Skipped"
-            echo "No frontend project (\`package.json\` with React/Vite or configured \`FRONTEND_DIR\`) was found."
+            echo "${SKIP_REASON:-No runnable frontend project was found.}"
             echo "Checks ready to activate automatically: dependency install, TypeScript type checking, ESLint, unit tests, and production build."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -318,10 +355,16 @@ jobs:
           exclude_dirs = {".git", "node_modules", ".venv", "venv", ".gradle", "target", "build", "dist"}
 
           def detect_tool(directory: Path):
-              if (directory / "pom.xml").is_file():
-                  return "maven"
-              if (directory / "build.gradle").is_file() or (directory / "build.gradle.kts").is_file():
-                  return "gradle"
+              pom = directory / "pom.xml"
+              if pom.is_file() and pom.stat().st_size > 0:
+                  txt = pom.read_text(encoding="utf-8", errors="ignore").strip()
+                  if "<project" in txt:
+                      return "maven"
+              for gradle_name in ("build.gradle", "build.gradle.kts"):
+                  gf = directory / gradle_name
+                  if gf.is_file() and gf.stat().st_size > 0:
+                      if gf.read_text(encoding="utf-8", errors="ignore").strip():
+                          return "gradle"
               return None
 
           def infer_java_version(directory: Path, tool: str) -> str:
@@ -385,10 +428,10 @@ jobs:
                           dirs[:] = []
                           continue
                       dirs[:] = sorted(d for d in dirs if d not in exclude_dirs)
-                      if "pom.xml" in files:
-                          matches.append((Path(current_root), "maven"))
-                      elif "build.gradle" in files or "build.gradle.kts" in files:
-                          matches.append((Path(current_root), "gradle"))
+                      if "pom.xml" in files or "build.gradle" in files or "build.gradle.kts" in files:
+                          tool = detect_tool(Path(current_root))
+                          if tool:
+                              matches.append((Path(current_root), tool))
                   if matches:
                       selected_dir, build_tool = sorted(matches, key=lambda x: x[0].as_posix())[0]
 
@@ -589,7 +632,12 @@ jobs:
           backend_markers = ("fastapi", "sqlalchemy", "alembic", "pydantic")
 
           def has_manifest(directory: Path) -> bool:
-              return any((directory / m).is_file() for m in manifest_names)
+              for m in manifest_names:
+                  f = directory / m
+                  if f.is_file() and f.stat().st_size > 0:
+                      if f.read_text(encoding="utf-8", errors="ignore").strip():
+                          return True
+              return False
 
           def manifest_text(directory: Path) -> str:
               chunks = []
@@ -628,6 +676,8 @@ jobs:
                       dirs[:] = sorted(d for d in dirs if d not in exclude_dirs)
                       if any(m in files for m in manifest_names):
                           d = Path(current_root)
+                          if not has_manifest(d):
+                              continue
                           txt = manifest_text(d)
                           if any(mk in txt for mk in backend_markers):
                               matches.append(d)
@@ -888,7 +938,12 @@ jobs:
           )
 
           def has_manifest(directory: Path) -> bool:
-              return any((directory / m).is_file() for m in manifest_names)
+              for m in manifest_names:
+                  f = directory / m
+                  if f.is_file() and f.stat().st_size > 0:
+                      if f.read_text(encoding="utf-8", errors="ignore").strip():
+                          return True
+              return False
 
           def manifest_text(directory: Path) -> str:
               chunks = []
@@ -926,6 +981,8 @@ jobs:
                       dirs[:] = sorted(d for d in dirs if d not in exclude_dirs)
                       if any(m in files for m in manifest_names):
                           d = Path(current_root)
+                          if not has_manifest(d):
+                              continue
                           txt = manifest_text(d)
                           if any(mk in txt for mk in ai_markers):
                               matches.append(d)

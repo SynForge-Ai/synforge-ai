@@ -1,0 +1,22 @@
+name: Synforge AI Deploy
+
+# Placeholder workflow (activates in Phase 6 / K6-02).
+# Kept valid and manual-only so GitHub Actions does not report an empty YAML file error.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    name: Deployment (Pending K6-02)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Status notice
+        run: |
+          {
+            echo "### Deployment — Not Active Yet"
+            echo "Placeholder workflow reserved for Kush (K6-02: staging and production deployment)."
+          } >> "$GITHUB_STEP_SUMMARY"

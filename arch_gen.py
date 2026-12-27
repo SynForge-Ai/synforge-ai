@@ -65,13 +65,13 @@ DIRS = [
     "agents/llm",
     "agents/tests",
 
+    "runner/src/main/java/ai/synforge/runner",
     "runner/images",
 
     "contracts/events",
     "contracts/llm",
     "contracts/fixtures",
 
-    "e2e/playwright",
     "e2e/sample-repos",
     "e2e/ai-eval",
 
@@ -109,6 +109,17 @@ FILES = [
     "server/pom.xml",
     "server/src/main/java/ai/synforge/SynForgeApplication.java",
 
+    "server/src/main/java/ai/synforge/common/ApiError.java",
+    "server/src/main/java/ai/synforge/common/ErrorHandler.java",
+    "server/src/main/java/ai/synforge/common/Idempotency.java",
+    "server/src/main/java/ai/synforge/common/Paging.java",
+    "server/src/main/java/ai/synforge/common/Ids.java",
+
+    "server/src/main/java/ai/synforge/security/SecurityConfig.java",
+    "server/src/main/java/ai/synforge/security/SessionFilter.java",
+    "server/src/main/java/ai/synforge/security/PolicyEngine.java",
+    "server/src/main/java/ai/synforge/security/RateLimiter.java",
+
     "server/src/main/java/ai/synforge/identity/AuthController.java",
     "server/src/main/java/ai/synforge/identity/OAuthService.java",
     "server/src/main/java/ai/synforge/identity/EmailCodeService.java",
@@ -141,6 +152,7 @@ FILES = [
     "server/src/main/java/ai/synforge/orchestration/Orchestrator.java",
     "server/src/main/java/ai/synforge/orchestration/Coordinator.java",
     "server/src/main/java/ai/synforge/orchestration/HandoffService.java",
+    "server/src/main/java/ai/synforge/orchestration/RunJobHandler.java",
 
     "server/src/main/java/ai/synforge/agentclient/AgentServiceClient.java",
 
@@ -200,9 +212,9 @@ FILES = [
     "agents/llm/.gitkeep",
     "agents/tests/.gitkeep",
 
-    "runner/SandboxController.java",
-    "runner/ExecService.java",
-    "runner/OutputLimiter.java",
+    "runner/src/main/java/ai/synforge/runner/SandboxController.java",
+    "runner/src/main/java/ai/synforge/runner/ExecService.java",
+    "runner/src/main/java/ai/synforge/runner/OutputLimiter.java",
     "runner/images/.gitkeep",
 
     "contracts/openapi.yaml",
@@ -210,7 +222,7 @@ FILES = [
     "contracts/llm/.gitkeep",
     "contracts/fixtures/.gitkeep",
 
-    "e2e/PlaywrightConfig.ts",
+    "e2e/playwright.config.ts",
     "e2e/sample-repos/.gitkeep",
     "e2e/ai-eval/.gitkeep",
 
@@ -233,23 +245,38 @@ FILES = [
 ]
 
 
+# Files that must NOT be created as 0-byte placeholders because empty manifests/workflows
+# break GitHub Actions, Maven, npm, and Docker Compose parsing.
+SKIP_EMPTY_NAMES = {"pom.xml", "package.json", "docker-compose.yml", "ci.yml", "deploy.yml", "ai-eval.yml"}
+
+
 def generate_structure():
     ROOT.mkdir(parents=True, exist_ok=True)
 
     for directory in DIRS:
         (ROOT / directory).mkdir(parents=True, exist_ok=True)
 
+    skipped = []
     for file in FILES:
         path = ROOT / file
         path.parent.mkdir(parents=True, exist_ok=True)
 
         # Do not overwrite existing files
-        if not path.exists():
-            path.touch()
+        if path.exists():
+            continue
+
+        # Avoid creating empty build/workflow manifests that break CI
+        if path.name in SKIP_EMPTY_NAMES:
+            skipped.append(file)
+            continue
+
+        path.touch()
 
     print(f"SynForge structure generated at: {ROOT.resolve()}")
     print(f"Directories: {len(DIRS)}")
     print(f"Files: {len(FILES)}")
+    if skipped:
+        print(f"Skipped empty CI-sensitive manifests ({len(skipped)}): {', '.join(skipped)}")
 
 
 if __name__ == "__main__":
