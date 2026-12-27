@@ -1,1 +1,1 @@
-# SynForge-Ai_-platform
+synforge-ai
