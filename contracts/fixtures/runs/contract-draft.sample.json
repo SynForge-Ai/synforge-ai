@@ -1,0 +1,27 @@
+{
+  "contract": {
+    "summary": "Reject invalid email addresses during registration",
+    "steps": [
+      "Inspect registration validation and existing tests",
+      "Add server-side email validation",
+      "Run relevant tests"
+    ],
+    "exclusions": [
+      "Database schema",
+      "Authentication flow"
+    ],
+    "criteria": [
+      {
+        "statement": "Invalid email addresses are rejected",
+        "method": "test"
+      }
+    ],
+    "assumptions": [
+      "Existing registration behavior remains unchanged for valid addresses"
+    ],
+    "risks": [
+      "Existing clients may rely on current validation messages"
+    ],
+    "estimatedSteps": 3
+  }
+}

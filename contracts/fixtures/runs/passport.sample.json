@@ -1,0 +1,41 @@
+{
+  "passportVersion": 1,
+  "taskId": "task-001",
+  "contract": {
+    "version": 2,
+    "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "headSha": "a1b2c3d4",
+  "participants": [
+    {
+      "employee": "employee-001",
+      "role": "software_engineer",
+      "roleVersion": 1
+    },
+    {
+      "employee": "employee-002",
+      "role": "qa",
+      "roleVersion": 1
+    }
+  ],
+  "items": [
+    {
+      "statement": "Invalid email is rejected",
+      "label": "proven",
+      "evidence": [
+        {
+          "artifactId": "artifact-001",
+          "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          "command": "mvn test",
+          "result": "passed"
+        }
+      ]
+    },
+    {
+      "statement": "Error copy is clear",
+      "label": "not_verified",
+      "reason": "Needs human judgement"
+    }
+  ],
+  "previousHash": null
+}

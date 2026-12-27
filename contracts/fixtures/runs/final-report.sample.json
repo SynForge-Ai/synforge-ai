@@ -1,0 +1,19 @@
+{
+  "summary": "Added server-side email validation",
+  "filesChanged": [
+    {
+      "path": "src/main/java/example/UserService.java",
+      "why": "Validate email input"
+    }
+  ],
+  "criteriaClaims": [
+    {
+      "criterionPosition": 1,
+      "claim": "covered",
+      "testName": "rejectsInvalidEmail"
+    }
+  ],
+  "openConcerns": [
+    "Error message wording was not reviewed"
+  ]
+}
