@@ -3,270 +3,254 @@ from pathlib import Path
 
 ROOT = Path(".")
 
-# Directory -> files
-TREE = {
-    # Frontend
-    "apps/web/public": [],
-    "apps/web/src/app": [
-        "main.tsx",
-        "router.tsx",
-        "guards.tsx",
-        "providers.tsx",
-    ],
-    "apps/web/src/layouts": [],
-    
-    # Feature modules
-    **{
-        f"apps/web/src/features/{feature}": [
-            "api.ts",
-            "hooks.ts",
-            "pages/index.tsx",
-            "components/index.tsx",
-        ]
-        for feature in [
-            "marketing", "auth", "onboarding", "github",
-            "projects", "dashboard", "employees", "firstday",
-            "tasks", "contracts", "timeline", "collaboration",
-            "controlroom", "passport", "review", "notifications",
-            "knowledge", "settings",
-        ]
-    },
+# Complete SynForge project structure
+DIRS = [
+    "apps/web/public",
+    "apps/web/src/app",
+    "apps/web/src/layouts",
 
-    # Shared frontend
-    "apps/web/src/shared/ui": [
-        "Button.tsx",
-        "Card.tsx",
-        "ConfirmDialog.tsx",
-        "StatusBadge.tsx",
-        "EmptyState.tsx",
-    ],
-    "apps/web/src/shared/api": ["client.ts"],
-    "apps/web/src/shared/api/generated": [],
-    "apps/web/src/shared/realtime": ["eventStream.ts"],
-    "apps/web/src": ["sw.ts"],
-    "apps/web": ["package.json", "vite.config.ts"],
+    "apps/web/src/features/marketing",
+    "apps/web/src/features/auth",
+    "apps/web/src/features/onboarding",
+    "apps/web/src/features/github",
+    "apps/web/src/features/projects",
+    "apps/web/src/features/dashboard",
+    "apps/web/src/features/employees",
+    "apps/web/src/features/firstday",
+    "apps/web/src/features/tasks",
+    "apps/web/src/features/contracts",
+    "apps/web/src/features/timeline",
+    "apps/web/src/features/collaboration",
+    "apps/web/src/features/controlroom",
+    "apps/web/src/features/passport",
+    "apps/web/src/features/review",
+    "apps/web/src/features/notifications",
+    "apps/web/src/features/knowledge",
+    "apps/web/src/features/settings",
 
-    # Java backend
-    "server/src/main/java/ai/synforge": [
-        "SynForgeApplication.java",
-    ],
-    "server/src/main/java/ai/synforge/common": [
-        "ApiError.java",
-        "ErrorHandler.java",
-        "Idempotency.java",
-        "Paging.java",
-        "Ids.java",
-    ],
-    "server/src/main/java/ai/synforge/security": [
-        "SecurityConfig.java",
-        "SessionFilter.java",
-        "PolicyEngine.java",
-        "RateLimiter.java",
-    ],
-    "server/src/main/java/ai/synforge/identity": [
-        "AuthController.java",
-        "OAuthService.java",
-        "EmailCodeService.java",
-        "WorkspaceService.java",
-    ],
-    "server/src/main/java/ai/synforge/github": [
-        "GitHubAppAuth.java",
-        "GitHubClient.java",
-        "WebhookController.java",
-        "GitService.java",
-    ],
-    "server/src/main/java/ai/synforge/project": [
-        "ProjectController.java",
-        "AnalysisJobHandler.java",
-        "BriefingService.java",
-        "KnowledgeService.java",
-    ],
-    "server/src/main/java/ai/synforge/employee": [
-        "EmployeeController.java",
-        "RoleCatalog.java",
-        "PermissionService.java",
-        "FirstDayService.java",
-    ],
-    "server/src/main/java/ai/synforge/task": [
-        "TaskController.java",
-        "TaskService.java",
-        "TaskStateMachine.java",
-    ],
-    "server/src/main/java/ai/synforge/contract": [
-        "ContractController.java",
-        "ContractGenerator.java",
-        "ApprovalService.java",
-        "CostEstimator.java",
-    ],
-    "server/src/main/java/ai/synforge/orchestration": [
-        "Orchestrator.java",
-        "Coordinator.java",
-        "HandoffService.java",
-        "RunJobHandler.java",
-    ],
-    "server/src/main/java/ai/synforge/agentclient": [
-        "AgentServiceClient.java",
-        "AgentInternalController.java",
-        "BudgetService.java",
-        "ToolAccessService.java",
-    ],
-    "server/src/main/java/ai/synforge/tools": [
-        "ToolGateway.java",
-        "ToolRegistry.java",
-    ],
-    "server/src/main/java/ai/synforge/sandbox": [
-        "RunnerClient.java",
-    ],
-    "server/src/main/java/ai/synforge/evidence": [
-        "CheckRunner.java",
-        "EvidenceCollector.java",
-        "PassportBuilder.java",
-        "Signer.java",
-    ],
-    "server/src/main/java/ai/synforge/review": [
-        "ReviewController.java",
-        "PullRequestService.java",
-        "MergeService.java",
-    ],
-    "server/src/main/java/ai/synforge/controlroom": [
-        "SnapshotService.java",
-        "HealthService.java",
-    ],
-    "server/src/main/java/ai/synforge/notification": [
-        "NotificationRules.java",
-        "InApp.java",
-        "PushSender.java",
-        "MailSender.java",
-    ],
-    "server/src/main/java/ai/synforge/usage": [
-        "UsageMeter.java",
-        "BudgetService.java",
-    ],
-    "server/src/main/java/ai/synforge/events": [
-        "OutboxRelay.java",
-        "SseHub.java",
-        "ActivityLog.java",
-    ],
-    "server/src/main/java/ai/synforge/jobs": [
-        "JobQueue.java",
-        "JobWorker.java",
-        "LeaseReaper.java",
-    ],
-    "server/src/main/java/ai/synforge/audit": [
-        "AuditService.java",
-    ],
+    "apps/web/src/shared/ui",
+    "apps/web/src/shared/api/generated",
+    "apps/web/src/shared/realtime",
 
-    # Backend resources
-    "server/src/main/resources": ["application.yml"],
-    "server/src/main/resources/db/migration": [
-        "V1__identity.sql",
-        "V2__projects.sql",
-    ],
-    "server/src/main/resources/roles": [
-        "software_engineer.yaml",
-        "bug_hunter.yaml",
-        "qa.yaml",
-        "security.yaml",
-        "devops.yaml",
-        "docs.yaml",
-    ],
-    "server/src/main/resources/prompts": [
-        "system_prompt_v1.txt",
-    ],
-    "server/src/main/resources/rules": [
-        "policy.yaml",
-        "evidence.yaml",
-    ],
-    "server/src/test": [],
+    "server/src/main/java/ai/synforge/common",
+    "server/src/main/java/ai/synforge/security",
+    "server/src/main/java/ai/synforge/identity",
+    "server/src/main/java/ai/synforge/github",
+    "server/src/main/java/ai/synforge/project",
+    "server/src/main/java/ai/synforge/employee",
+    "server/src/main/java/ai/synforge/task",
+    "server/src/main/java/ai/synforge/contract",
+    "server/src/main/java/ai/synforge/orchestration",
+    "server/src/main/java/ai/synforge/agentclient",
+    "server/src/main/java/ai/synforge/tools",
+    "server/src/main/java/ai/synforge/sandbox",
+    "server/src/main/java/ai/synforge/evidence",
+    "server/src/main/java/ai/synforge/review",
+    "server/src/main/java/ai/synforge/controlroom",
+    "server/src/main/java/ai/synforge/notification",
+    "server/src/main/java/ai/synforge/usage",
+    "server/src/main/java/ai/synforge/events",
+    "server/src/main/java/ai/synforge/jobs",
+    "server/src/main/java/ai/synforge/audit",
 
-    # Python agent system
-    "agents/graphs": [],
-    "agents/roles": [],
-    "agents/tools": [],
-    "agents/llm": [],
-    "agents/tests": [],
+    "server/src/main/resources/db/migration",
+    "server/src/main/resources/roles",
+    "server/src/main/resources/prompts",
+    "server/src/main/resources/rules",
+    "server/src/test",
 
-    # Sandbox runner
-    "runner": [
-        "SandboxController.java",
-        "ExecService.java",
-        "OutputLimiter.java",
-    ],
-    "runner/images": [],
+    "agents/graphs",
+    "agents/roles",
+    "agents/tools",
+    "agents/llm",
+    "agents/tests",
 
-    # API, events, LLM contracts and fixtures
-    "contracts": ["openapi.yaml"],
-    "contracts/events": [],
-    "contracts/llm": [],
-    "contracts/fixtures": [],
+    "runner/images",
 
-    # End-to-end testing
-    "e2e": [],
-    "e2e/sample-repos": [],
-    "e2e/ai-eval": [],
+    "contracts/events",
+    "contracts/llm",
+    "contracts/fixtures",
 
-    # Infrastructure and CI/CD
-    "infra": [
-        "docker-compose.yml",
-        "server.Dockerfile",
-        "nginx.conf",
-    ],
-    ".github/workflows": [
-        "ci.yml",
-        "deploy.yml",
-        "ai-eval.yml",
-    ],
+    "e2e/playwright",
+    "e2e/sample-repos",
+    "e2e/ai-eval",
 
-    # Documentation
-    "docs": [],
-}
+    "infra",
+    ".github/workflows",
+    "docs",
+]
 
-ROOT_FILES = [
+FILES = [
+    "apps/web/public/manifest.webmanifest",
+
+    "apps/web/src/app/main.tsx",
+    "apps/web/src/app/router.tsx",
+    "apps/web/src/app/guards.tsx",
+    "apps/web/src/app/providers.tsx",
+
+    "apps/web/src/layouts/PublicLayout.tsx",
+    "apps/web/src/layouts/AppLayout.tsx",
+    "apps/web/src/layouts/MobileNav.tsx",
+
+    "apps/web/src/shared/ui/Button.tsx",
+    "apps/web/src/shared/ui/Card.tsx",
+    "apps/web/src/shared/ui/ConfirmDialog.tsx",
+    "apps/web/src/shared/ui/StatusBadge.tsx",
+    "apps/web/src/shared/ui/EmptyState.tsx",
+
+    "apps/web/src/shared/api/client.ts",
+    "apps/web/src/shared/api/generated/.gitkeep",
+    "apps/web/src/shared/realtime/eventStream.ts",
+    "apps/web/src/sw.ts",
+
+    "apps/web/package.json",
+    "apps/web/vite.config.ts",
+
+    "server/pom.xml",
+    "server/src/main/java/ai/synforge/SynForgeApplication.java",
+
+    "server/src/main/java/ai/synforge/identity/AuthController.java",
+    "server/src/main/java/ai/synforge/identity/OAuthService.java",
+    "server/src/main/java/ai/synforge/identity/EmailCodeService.java",
+    "server/src/main/java/ai/synforge/identity/WorkspaceService.java",
+
+    "server/src/main/java/ai/synforge/github/GitHubAppAuth.java",
+    "server/src/main/java/ai/synforge/github/GitHubClient.java",
+    "server/src/main/java/ai/synforge/github/WebhookController.java",
+    "server/src/main/java/ai/synforge/github/GitService.java",
+
+    "server/src/main/java/ai/synforge/project/ProjectController.java",
+    "server/src/main/java/ai/synforge/project/AnalysisJobHandler.java",
+    "server/src/main/java/ai/synforge/project/BriefingService.java",
+    "server/src/main/java/ai/synforge/project/KnowledgeService.java",
+
+    "server/src/main/java/ai/synforge/employee/EmployeeController.java",
+    "server/src/main/java/ai/synforge/employee/RoleCatalog.java",
+    "server/src/main/java/ai/synforge/employee/PermissionService.java",
+    "server/src/main/java/ai/synforge/employee/FirstDayService.java",
+
+    "server/src/main/java/ai/synforge/task/TaskController.java",
+    "server/src/main/java/ai/synforge/task/TaskService.java",
+    "server/src/main/java/ai/synforge/task/TaskStateMachine.java",
+
+    "server/src/main/java/ai/synforge/contract/ContractController.java",
+    "server/src/main/java/ai/synforge/contract/ContractGenerator.java",
+    "server/src/main/java/ai/synforge/contract/ApprovalService.java",
+    "server/src/main/java/ai/synforge/contract/CostEstimator.java",
+
+    "server/src/main/java/ai/synforge/orchestration/Orchestrator.java",
+    "server/src/main/java/ai/synforge/orchestration/Coordinator.java",
+    "server/src/main/java/ai/synforge/orchestration/HandoffService.java",
+
+    "server/src/main/java/ai/synforge/agentclient/AgentServiceClient.java",
+
+    "server/src/main/java/ai/synforge/tools/ToolGateway.java",
+    "server/src/main/java/ai/synforge/tools/ToolRegistry.java",
+
+    "server/src/main/java/ai/synforge/sandbox/RunnerClient.java",
+
+    "server/src/main/java/ai/synforge/evidence/CheckRunner.java",
+    "server/src/main/java/ai/synforge/evidence/EvidenceCollector.java",
+    "server/src/main/java/ai/synforge/evidence/PassportBuilder.java",
+    "server/src/main/java/ai/synforge/evidence/Signer.java",
+
+    "server/src/main/java/ai/synforge/review/ReviewController.java",
+    "server/src/main/java/ai/synforge/review/PullRequestService.java",
+    "server/src/main/java/ai/synforge/review/MergeService.java",
+
+    "server/src/main/java/ai/synforge/controlroom/SnapshotService.java",
+    "server/src/main/java/ai/synforge/controlroom/HealthService.java",
+
+    "server/src/main/java/ai/synforge/notification/NotificationRules.java",
+    "server/src/main/java/ai/synforge/notification/InApp.java",
+    "server/src/main/java/ai/synforge/notification/PushSender.java",
+    "server/src/main/java/ai/synforge/notification/MailSender.java",
+
+    "server/src/main/java/ai/synforge/usage/UsageMeter.java",
+    "server/src/main/java/ai/synforge/usage/BudgetService.java",
+
+    "server/src/main/java/ai/synforge/events/OutboxRelay.java",
+    "server/src/main/java/ai/synforge/events/SseHub.java",
+    "server/src/main/java/ai/synforge/events/ActivityLog.java",
+
+    "server/src/main/java/ai/synforge/jobs/JobQueue.java",
+    "server/src/main/java/ai/synforge/jobs/JobWorker.java",
+    "server/src/main/java/ai/synforge/jobs/LeaseReaper.java",
+
+    "server/src/main/java/ai/synforge/audit/AuditService.java",
+
+    "server/src/main/resources/application.yml",
+    "server/src/main/resources/db/migration/V1__identity.sql",
+    "server/src/main/resources/db/migration/V2__projects.sql",
+
+    "server/src/main/resources/roles/software_engineer.yaml",
+    "server/src/main/resources/roles/bug_hunter.yaml",
+    "server/src/main/resources/roles/qa.yaml",
+    "server/src/main/resources/roles/security.yaml",
+    "server/src/main/resources/roles/devops.yaml",
+    "server/src/main/resources/roles/docs.yaml",
+
+    "server/src/main/resources/prompts/.gitkeep",
+    "server/src/main/resources/rules/policy.yaml",
+    "server/src/main/resources/rules/evidence.yaml",
+
+    "agents/graphs/.gitkeep",
+    "agents/roles/.gitkeep",
+    "agents/tools/.gitkeep",
+    "agents/llm/.gitkeep",
+    "agents/tests/.gitkeep",
+
+    "runner/SandboxController.java",
+    "runner/ExecService.java",
+    "runner/OutputLimiter.java",
+    "runner/images/.gitkeep",
+
+    "contracts/openapi.yaml",
+    "contracts/events/.gitkeep",
+    "contracts/llm/.gitkeep",
+    "contracts/fixtures/.gitkeep",
+
+    "e2e/PlaywrightConfig.ts",
+    "e2e/sample-repos/.gitkeep",
+    "e2e/ai-eval/.gitkeep",
+
+    "infra/docker-compose.yml",
+    "infra/server.Dockerfile",
+    "infra/nginx.conf",
+
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy.yml",
+    ".github/workflows/ai-eval.yml",
+
+    "docs/README.md",
+    "docs/ADRs.md",
+    "docs/runbooks.md",
+
     "AGENTS.md",
     "DEVLOG.md",
     ".env.example",
     ".gitignore",
-    "server/pom.xml",
 ]
 
 
-def create_project():
-    created_dirs = 0
-    created_files = 0
+def generate_structure():
+    ROOT.mkdir(parents=True, exist_ok=True)
 
-    for folder, files in TREE.items():
-        path = ROOT / folder
+    for directory in DIRS:
+        (ROOT / directory).mkdir(parents=True, exist_ok=True)
 
+    for file in FILES:
+        path = ROOT / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Do not overwrite existing files
         if not path.exists():
-            path.mkdir(parents=True, exist_ok=True)
-            created_dirs += 1
-        else:
-            path.mkdir(parents=True, exist_ok=True)
+            path.touch()
 
-        for filename in files:
-            file_path = path / filename
-
-            # Support nested filenames such as pages/index.tsx
-            file_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Never overwrite existing files
-            if not file_path.exists():
-                file_path.touch()
-                created_files += 1
-
-    for filename in ROOT_FILES:
-        file_path = ROOT / filename
-        file_path.parent.mkdir(parents=True, exist_ok=True)
-
-        if not file_path.exists():
-            file_path.touch()
-            created_files += 1
-
-    print(f"SynForge created at: {ROOT.resolve()}")
-    print(f"New directories: {created_dirs}")
-    print(f"New files: {created_files}")
-    print("Existing files were preserved.")
+    print(f"SynForge structure generated at: {ROOT.resolve()}")
+    print(f"Directories: {len(DIRS)}")
+    print(f"Files: {len(FILES)}")
 
 
 if __name__ == "__main__":
-    create_project()
+    generate_structure()
