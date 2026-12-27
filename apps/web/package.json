@@ -1,4 +1,4 @@
-```json
+
 {
   "name": "@synforge/web",
   "private": true,
@@ -36,4 +36,3 @@
     "vite": "^6.0.0"
   }
 }
-```
