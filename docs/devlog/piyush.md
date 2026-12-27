@@ -1,0 +1,19 @@
+## 2026-12-27
+- **Phase / task:** M0 / P0-01 contract schemas
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `contracts/events/activity.schema.json`; `contracts/llm/{contract-draft,final-report,handoff,role-definition,passport}.schema.json`; six samples in `contracts/fixtures/runs/`; `docs/devlog/piyush.md`
+- **Work completed:** Added JSON Schemas for the documented SSE activity envelope, contract draft, final report, role definition, collaboration hand-off and Trust Passport, plus matching sample documents.
+- **Tests performed:** Python `jsonschema` Draft 2020-12 schema checks and all six fixture validations passed; negative check confirmed a `not_verified` Passport item without a reason is rejected; `git diff --check` passed.
+- **Issues:** The Reference does not specify payload fields for each event type or the full serialized shape of every Passport content section; those areas remain limited to the documented envelope and examples for Shivam's contract review.
+- **Next steps:** Request Shivam's review before treating these initial contracts as frozen; continue P0-02/P0-04 only against the approved port/API contracts.
+- **Hours spent / remaining estimate:** 0.5 / 10.5
+
+## 2026-12-27
+- **Phase / task:** M0 / Project health check
+- **Status:** BLOCKED
+- **Files changed:** docs/devlog/piyush.md
+- **Work completed:** Reviewed repository structure, ownership rules, architecture/workplan, Git state, CI, web manifest, backend layout, and test entry points.
+- **Tests performed:** `pytest` in agents: collected 0 tests and exited 5; `npm run lint && npm run typecheck && npm run build` in apps/web: lint and dependencies missing, build blocked by missing tsconfig.json; `mvn test` in server: Maven unavailable.
+- **Issues:** Project is at a Phase 0 scaffold state. 118 files are zero-byte placeholders, including the Java Maven pom, web source entry points, contracts, and infra files. Java is 1.8 rather than the required Java 21, Maven is unavailable, and web dependencies/configuration are not present.
+- **Next steps:** Restore Piyush-owned runtime scaffolds and test entry points after Kush restores the build, contract, and infrastructure foundation.
+- **Hours spent / remaining estimate:** 0.5 / TBD

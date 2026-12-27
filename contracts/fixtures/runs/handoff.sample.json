@@ -1,0 +1,15 @@
+{
+  "fromRole": "qa",
+  "toRole": "software_engineer",
+  "round": 1,
+  "commitSha": "a1b2c3d4",
+  "findings": [
+    {
+      "severity": "high",
+      "description": "Invalid email input is accepted",
+      "reproduce": "Run the registration validation test with an invalid address",
+      "location": "src/main/java/example/UserService.java:42"
+    }
+  ],
+  "requestedAction": "fix"
+}
