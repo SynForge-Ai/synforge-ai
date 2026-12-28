@@ -1,3 +1,13 @@
+## 2026-12-28
+- **Phase / task:** M0 / K0-02
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `server/src/main/resources/db/migration/V1__identity.sql`, `V2__projects.sql`, `V3__employees_tasks_contracts.sql`, `V4__execution_collaboration.sql`, `V5__approvals_trust_ops.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `docs/devlog/kush.md`
+- **Work completed:** Checked out `kush-branch` and fast-forwarded to `origin/dev` (`eecb9b6`). Added the full Architecture section 6 MVP Flyway baseline across V1-V5 (47 tables, excluding V1-only `workflow_templates`/`node_runs`), including D-10 (`jobs.workspace_id` nullable `uuid REFERENCES workspaces` + `jobs_workspace` index) and section 6.6 immutability triggers (`audit_logs` append-only; `work_contracts` approved rows immutable except `approved -> superseded` so v2 approvals satisfy `one_approved_contract`; `contract_criteria` locked for approved contracts; `trust_passports`, `passport_items`, and `evidence_links` locked when sealed). Added Testcontainers PostgreSQL 17 integration test `FlywayBaselineIT`.
+- **Tests performed:** `.\mvnw.cmd -B -ntp test` passed (`Tests run: 10, Failures: 0, Errors: 0, Skipped: 0`); `.\mvnw.cmd -B -ntp failsafe:integration-test failsafe:verify` passed against Testcontainers `postgres:17` (`17.12`, 5 migrations applied in 0.185 s and validated, `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0` covering all 47 tables, `jobs.workspace_id`, constraints/partial unique indexes, and immutability triggers).
+- **Issues:** None blocking. `db/migration/**` requires Shivam's review per Workplan section 0. Worked on `kush-branch` per Kush's instruction (note `AGENTS.md` rule 15 specifies `kush/<task-id>-<slug>` once `check-ownership.sh` is enabled).
+- **Next steps:** Commit and push K0-02, open PR into `dev` tagging Shivam for migration review, confirm CI `java-backend-ci` (including Failsafe `FlywayBaselineIT`) is green, then start K0-03 (`contracts/openapi.yaml` + fixtures).
+- **Hours spent / remaining estimate:** 0.5 / 0 (awaiting PR CI and Shivam's review)
+
 ## 2026-12-27
 - **Phase / task:** M0 / K0-01 (live Quick Start smoke test & fixes)
 - **Status:** READY FOR INTEGRATION
