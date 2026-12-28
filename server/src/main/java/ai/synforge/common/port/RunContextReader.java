@@ -21,10 +21,14 @@ public interface RunContextReader {
             boolean demo, ApprovedContract contract, List<Participant> participants, Project project) {
     }
 
+    /**
+     * @param exclusions what will not change, in words
+     * @param excludedPaths path globs that {@link PolicyEngine} denies
+     */
     record ApprovedContract(
             UUID id, int version, String contentHash, UUID approvedBy, Instant approvedAt, String baseCommitSha,
             long budgetCapMicro, String summary, List<String> steps, List<String> exclusions,
-            List<Criterion> criteria, List<String> assumptions, List<String> risks, int estimatedSteps) {
+            List<String> excludedPaths, List<Criterion> criteria, List<String> assumptions, List<String> risks, int estimatedSteps) {
     }
 
     /** @param method test, build, scan, review or manual */

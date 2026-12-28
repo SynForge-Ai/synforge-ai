@@ -25,7 +25,8 @@ public abstract class PolicyEngineContractTest {
     protected abstract PolicyEngine policy();
 
     /**
-     * An active run whose contract excludes {@code src/db/**} and leaves a budget of 1000. The employee's role
+     * An active run with a budget of 1000. Its contract excludes "Database schema" in words, and the paths
+     * {@code src/db/**} and {@code **&#47;*.sql}. The employee's role
      * has the tools apply_patch, read_ci_logs, ask_user and report_done, but not run_command. Only repo.write
      * and command.run are granted.
      */
@@ -116,9 +117,16 @@ public abstract class PolicyEngineContractTest {
         assertThat(decide(PATCH, 0, path)).isEqualTo(new Allowed());
     }
 
-    @Test
-    void deniesPathsTheContractExcludes() {
-        assertThat(decide(PATCH, 0, "src/db/schema.sql")).isEqualTo(new Denied("POL_CONTRACT_EXCLUSION"));
+    @ParameterizedTest
+    @ValueSource(strings = {"src/db/Schema.java", "src/db/a/b.txt", "init.sql", "server/a/V1.sql"})
+    void deniesPathsTheContractExcludes(String path) {
+        assertThat(decide(PATCH, 0, "src/App.java", path)).isEqualTo(new Denied("POL_CONTRACT_EXCLUSION"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Database schema", "docs/database-schema.md", "src/dbx/A.java", "a.sqlx"})
+    void neverMatchesPathsAgainstTheWords(String path) {
+        assertThat(decide(PATCH, 0, path)).isEqualTo(new Allowed());
     }
 
     @Test
@@ -138,8 +146,9 @@ public abstract class PolicyEngineContractTest {
 
     @Test
     void deniesWhateverNoRuleAllows() {
-        assertThat(decide(new Action("run_command", Capability.COMMAND_RUN), 0)).isInstanceOf(Denied.class);
-        assertThat(decide(new Action("push", null), 0)).isInstanceOf(Denied.class);
+        assertThat(decide(new Action("run_command", Capability.COMMAND_RUN), 0))
+                .isEqualTo(new Denied("POL_DEFAULT_DENY"));
+        assertThat(decide(new Action("push", null), 0)).isEqualTo(new Denied("POL_DEFAULT_DENY"));
     }
 
     @Test

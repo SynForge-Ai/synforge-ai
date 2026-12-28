@@ -3,7 +3,9 @@ package ai.synforge.common.port;
 import static ai.synforge.common.port.PortAssertions.assertRefused;
 import static ai.synforge.common.port.TaskState.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import ai.synforge.common.port.JobQueue.Job;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -83,6 +85,41 @@ public abstract class TaskTransitionsContractTest {
         assertRefused(PortException.Code.VERSION_CONFLICT,
                 () -> transitions().transition(task.id(), task.version(), PAUSED, Actor.SYSTEM, null));
         assertThat(transitions().transition(task.id(), version, PAUSED, Actor.SYSTEM, null)).isGreaterThan(version);
+    }
+
+    protected abstract JobClaims jobs();
+
+    @Test
+    void aWorkerMovesATaskOnlyWhileItHoldsTheJob() {
+        TaskRef task = task(QUEUED);
+        Job stale = jobs().claim();
+        Job current = jobs().takeOver(stale);
+
+        assertThatExceptionOfType(StaleJobException.class).isThrownBy(() -> move(task, RUNNING, stale));
+        assertThat(stateOf(task.id())).isEqualTo(QUEUED);
+
+        assertThat(move(task, RUNNING, current)).isGreaterThan(task.version());
+        assertThat(stateOf(task.id())).isEqualTo(RUNNING);
+
+        jobs().complete(current);
+        assertThatExceptionOfType(StaleJobException.class).isThrownBy(() -> move(task(QUEUED), RUNNING, current));
+    }
+
+    @Test
+    void aWorkerFollowsTheSameRulesAsAUser() {
+        TaskRef task = task(QUEUED);
+        Job job = jobs().claim();
+
+        assertRefused(PortException.Code.INVALID_STATE, () -> move(task, MERGED, job));
+        assertRefused(PortException.Code.VERSION_CONFLICT,
+                () -> move(new TaskRef(task.id(), task.version() + 1), RUNNING, job));
+        assertRefused(PortException.Code.FORBIDDEN, () -> transitions().transition(task.id(), task.version(),
+                RUNNING, Actor.employee(UUID.randomUUID()), null, job.id(), job.fence()));
+        assertThat(stateOf(task.id())).isEqualTo(QUEUED);
+    }
+
+    private int move(TaskRef task, TaskState to, Job job) {
+        return transitions().transition(task.id(), task.version(), to, Actor.SYSTEM, null, job.id(), job.fence());
     }
 
     @Test

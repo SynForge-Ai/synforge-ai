@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-01 and P0-02 changes from Shivam's C6 review (C6-03, C6-04)
+- **Status:** IN REVIEW (needs Shivam's approval; label `contract-change`)
+- **Files changed:** `contracts/llm/contract-draft.schema.json`; `contracts/fixtures/runs/contract-draft.sample.json`; `agents/tests/test_contract_schemas.py`; `common/port/{ActivityLog,TaskTransitions,RunContextReader,StaleJobException}.java`; four fakes and `FakePlatformConfig.java`; port contract tests; `docs/devlog/piyush.md`
+- **Work completed:** C6-04: `ActivityLog.append` and a worker overload of `TaskTransitions.transition` take `(jobId, fence)` and throw `StaleJobException` when the job is no longer held. C6-03: contract drafts have a required `excludedPaths` list of path globs beside the readable `exclusions`; the policy uses only the globs. `POL_DEFAULT_DENY` (C6-02) is now covered by the policy contract test.
+- **Tests performed:** `cd server && ./mvnw test`: 113 run, 0 failures. `cd agents && pytest -q`: 58 passed. `openapi-spec-validator` on `contracts/internal.yaml` and `contracts/openapi.yaml`: OK.
+- **Issues:** The name `excludedPaths` is proposed. Kush needs to store it, include it in `content_hash` and add it to `contracts/openapi.yaml`, so the user sees what is enforced. An exclusion without a path glob is not enforced by code.
+- **Next steps:** Shivam reviews; then P1-01 once `contracts-v1` is tagged.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-03 runner scaffold and sandbox images
 - **Status:** IN REVIEW (`runner/` needs Shivam's review)
 - **Files changed:** `runner/{pom.xml,mvnw,mvnw.cmd,.mvn/wrapper/maven-wrapper.properties,.gitattributes}`; `runner/src/main/java/ai/synforge/runner/{RunnerApplication,SandboxRuntime}.java`; `runner/src/main/resources/application.yml`; two test classes; `runner/images/{node,java,python}/Dockerfile`; `runner/images/test.sh`; `docs/devlog/piyush.md`

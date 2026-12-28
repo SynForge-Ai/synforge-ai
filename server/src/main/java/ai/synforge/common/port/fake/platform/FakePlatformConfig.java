@@ -36,8 +36,8 @@ public class FakePlatformConfig {
 
     @Bean
     @Primary
-    FakeActivityLog fakeActivityLog(FakeRunContextReader runs) {
-        return new FakeActivityLog(runs);
+    FakeActivityLog fakeActivityLog(FakeRunContextReader runs, FakeJobQueue jobs) {
+        return new FakeActivityLog(runs, jobs);
     }
 
     @Bean
@@ -54,8 +54,8 @@ public class FakePlatformConfig {
 
     @Bean
     @Primary
-    FakeTaskTransitions fakeTaskTransitions() {
-        return new FakeTaskTransitions();
+    FakeTaskTransitions fakeTaskTransitions(FakeJobQueue jobs) {
+        return new FakeTaskTransitions(jobs);
     }
 
     @Bean

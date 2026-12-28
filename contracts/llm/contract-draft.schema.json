@@ -20,9 +20,19 @@
         },
         "exclusions": {
           "type": "array",
+          "description": "What will not change, in words for the user and the agents. Not enforced by itself; see excludedPaths.",
           "items": {
             "type": "string",
             "minLength": 1
+          }
+        },
+        "excludedPaths": {
+          "type": "array",
+          "description": "Path globs the policy denies (C6-03), relative to the repository root with / separators. ** matches any number of folders, * matches within one name. Empty if no exclusion maps to paths.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$))[^\\\\]+$"
           }
         },
         "criteria": {
@@ -72,6 +82,7 @@
         "summary",
         "steps",
         "exclusions",
+        "excludedPaths",
         "criteria",
         "assumptions",
         "risks",

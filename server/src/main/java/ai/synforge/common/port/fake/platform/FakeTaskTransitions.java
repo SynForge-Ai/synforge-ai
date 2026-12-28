@@ -34,7 +34,12 @@ public class FakeTaskTransitions implements TaskTransitions {
     private record Task(TaskState state, int version) {
     }
 
+    private final FakeJobQueue jobs;
     private final Map<UUID, Task> tasks = new HashMap<>();
+
+    public FakeTaskTransitions(FakeJobQueue jobs) {
+        this.jobs = jobs;
+    }
 
     @Override
     public synchronized int transition(
@@ -52,6 +57,13 @@ public class FakeTaskTransitions implements TaskTransitions {
         }
         tasks.put(taskId, new Task(toState, expectedVersion + 1));
         return expectedVersion + 1;
+    }
+
+    @Override
+    public synchronized int transition(
+            UUID taskId, int expectedVersion, TaskState toState, Actor actor, String reason, UUID jobId, long fence) {
+        jobs.requireHeld(jobId, fence);
+        return transition(taskId, expectedVersion, toState, actor, reason);
     }
 
     public synchronized void add(UUID taskId, TaskState state, int version) {

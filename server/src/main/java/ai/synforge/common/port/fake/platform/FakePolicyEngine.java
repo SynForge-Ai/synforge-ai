@@ -17,11 +17,11 @@ import java.util.regex.Pattern;
 
 /**
  * {@link PolicyEngine} with the rules of Reference section 7, in the same order, over the other fakes.
- * It covers actions inside a run. Contract exclusions are read as path globs.
+ * It covers actions inside a run.
  */
 public class FakePolicyEngine implements PolicyEngine {
 
-    /** Proposed ID: the Reference says "no matching allow means deny" but does not name that rule. */
+    /** Used when no rule allows the action (C6-02). */
     public static final String DEFAULT_DENY = "POL_DEFAULT_DENY";
 
     private static final Set<String> CONTROL_TOOLS = Set.of("ask_user", "report_done");
@@ -72,7 +72,7 @@ public class FakePolicyEngine implements PolicyEngine {
         if (matchesAny(PROTECTED_PATHS, resource.paths())) {
             return new Denied("POL_PROTECTED_PATH");
         }
-        if (matchesAny(run.contract().exclusions(), resource.paths())) {
+        if (matchesAny(run.contract().excludedPaths(), resource.paths())) {
             return new Denied("POL_CONTRACT_EXCLUSION");
         }
         UUID employeeId = participant == null ? null : participant.employeeId();
