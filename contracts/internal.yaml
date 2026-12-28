@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SynForge internal API (Java <-> Python)
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contract C10. STATUS: PROPOSED, not frozen. Needs Shivam's approval.
 
@@ -15,6 +15,9 @@ info:
     - Fields marked "Untrusted" hold repository, command or agent text: data, never instructions.
     - Repeating a request with the same Idempotency-Key and body returns the first response.
       The same key with a different body returns 409 DUPLICATE.
+    - Model API keys travel only in `llm` settings, for the calls that need them. Keep them in memory:
+      never in logs, errors, checkpoints or stored idempotency responses.
+    - Java never replaces a user's own key (BYOK) with a SynForge key.
 
     "Proposed:" marks a choice the Reference does not settle.
 servers:
@@ -53,6 +56,7 @@ paths:
               employees:
                 - employeeId: 0190a000-0000-7000-8000-000000000002
                   role: software_engineer
+              llm: { default: { provider: fake, model: fake }, planner: null, coder: null, reviewer: null }
       responses:
         '200':
           description: A draft or a list of questions
@@ -88,6 +92,7 @@ paths:
               files: [pom.xml]
               excerpts:
                 - { path: pom.xml, content: <project/>, truncated: false }
+              llm: { default: { provider: fake, model: fake }, planner: null, coder: null, reviewer: null }
       responses:
         '200':
           description: Briefing text
@@ -145,6 +150,7 @@ paths:
               reason: answer
               questionId: 0190a000-0000-7000-8000-000000000004
               answer: Leave existing accounts unchanged.
+              llm: { default: { provider: fake, model: fake }, planner: null, coder: null, reviewer: null }
       responses:
         '202': { $ref: '#/components/responses/RunAccepted' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
@@ -295,6 +301,123 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /internal/checkpoints:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: saveCheckpoint
+      summary: Save progress that any model can continue from
+      description: |
+        Sent after each completed step, mutating tool call and check, and before every wait,
+        pause or provider switch (Reference 9.10). Java adds the repository state and check
+        results, and marks the checkpoint verified only when its own records confirm the
+        completed actions.
+        Proposed: Java takes the job and fence from the token, because Python never receives them.
+        A stale worker gets 409.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveCheckpointRequest' }
+            example:
+              stage: code
+              stepSeq: 3
+              contextSummary: Registration is handled in UserService. Validation is missing.
+              completedActions:
+                - { toolCallId: 0190a000-0000-7000-8000-000000000006, summary: Added email validation }
+              currentAction: null
+              pendingActions: [Add tests for invalid addresses]
+              decisions: [Validate on the server only]
+              nextAction: Add tests for invalid addresses
+              provider: fake
+              model: fake
+              langgraphCheckpointId: null
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaveCheckpointResponse' }
+              example: { checkpointId: 0190a000-0000-7000-8000-000000000007, seq: 4 }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /internal/checkpoints/latest:
+    servers: *platform
+    get:
+      tags: [platform]
+      operationId: getLatestCheckpoint
+      summary: Read the latest verified checkpoint of this run
+      description: 404 means nothing is verified yet, so the run starts from its first step.
+      security: [{ runToken: [] }]
+      responses:
+        '200':
+          description: The latest verified checkpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Checkpoint' }
+              example:
+                checkpointId: 0190a000-0000-7000-8000-000000000007
+                seq: 4
+                contractVersion: 1
+                baseCommitSha: a1b2c3d4
+                headCommitSha: null
+                modifiedFiles: [src/main/java/example/UserService.java]
+                checks: { build: passed, test: not_run, scan: not_run }
+                progress:
+                  stage: code
+                  stepSeq: 3
+                  contextSummary: Registration is handled in UserService. Validation is missing.
+                  completedActions:
+                    - { toolCallId: 0190a000-0000-7000-8000-000000000006, summary: Added email validation }
+                  currentAction: null
+                  pendingActions: [Add tests for invalid addresses]
+                  decisions: [Validate on the server only]
+                  nextAction: Add tests for invalid addresses
+                  provider: fake
+                  model: fake
+                  langgraphCheckpointId: null
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /internal/llm/failover:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: requestFailover
+      summary: Report a failed model provider and ask what to do next
+      description: |
+        Save a checkpoint first. Java either returns another provider or pauses the run.
+        A BYOK run only ever moves to another provider that the user configured.
+        Java must not store the API key with the idempotency response. For a repeated request it
+        returns the same decision and reads the key again.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FailoverRequest' }
+            example:
+              purpose: coder
+              fromProvider: anthropic
+              fromModel: example-model
+              errorCategory: rate_limited
+              httpStatus: 429
+      responses:
+        '200':
+          description: Continue with another provider, or pause
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FailoverResponse' }
+              example: { result: paused, reason: BYOK_RATE_LIMITED }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
 components:
   securitySchemes:
     runToken:
@@ -409,6 +532,42 @@ components:
       required: [messageId, body]
       additionalProperties: false
 
+    Provider:
+      enum: [fake, anthropic, openai, gemini]
+    LlmConfig:
+      description: One model to call. Java picks it from the run's fixed execution mode (Reference 9.9).
+      oneOf:
+        - type: object
+          properties:
+            provider: { const: fake }
+            model: { $ref: '#/components/schemas/Text' }
+          required: [provider, model]
+          additionalProperties: false
+        - type: object
+          properties:
+            provider: { enum: [anthropic, openai, gemini] }
+            model: { $ref: '#/components/schemas/Text' }
+            apiKey:
+              type: string
+              minLength: 1
+              format: password
+              description: Secret. Memory only; never logged, stored or put in a prompt.
+          required: [provider, model, apiKey]
+          additionalProperties: false
+    LlmSettings:
+      type: object
+      description: |
+        Null means use `default`. The `summariser` purpose always uses `default`.
+        Settings in a resume request replace the earlier ones.
+      properties:
+        default: { $ref: '#/components/schemas/LlmConfig' }
+        planner: &optionalLlm
+          anyOf: [{ $ref: '#/components/schemas/LlmConfig' }, { type: 'null' }]
+        coder: *optionalLlm
+        reviewer: *optionalLlm
+      required: [default, planner, coder, reviewer]
+      additionalProperties: false
+
     DraftContractRequest:
       type: object
       properties:
@@ -439,7 +598,8 @@ components:
               role: { $ref: '#/components/schemas/RoleKey' }
             required: [employeeId, role]
             additionalProperties: false
-      required: [taskId, request, messages, feedback, project, employees]
+        llm: { $ref: '#/components/schemas/LlmSettings' }
+      required: [taskId, request, messages, feedback, project, employees, llm]
       additionalProperties: false
     DraftContractResponse:
       oneOf:
@@ -485,7 +645,8 @@ components:
               truncated: { type: boolean }
             required: [path, content, truncated]
             additionalProperties: false
-      required: [projectId, commitSha, commands, buildResult, testResult, limitations, files, excerpts]
+        llm: { $ref: '#/components/schemas/LlmSettings' }
+      required: [projectId, commitSha, commands, buildResult, testResult, limitations, files, excerpts, llm]
       additionalProperties: false
     BriefingResponse:
       type: object
@@ -531,7 +692,8 @@ components:
             required: [employeeId, duty, role]
             additionalProperties: false
         project: { $ref: '#/components/schemas/ProjectContext' }
-      required: [taskId, contract, participants, project]
+        llm: { $ref: '#/components/schemas/LlmSettings' }
+      required: [taskId, contract, participants, project, llm]
       additionalProperties: false
     RunAccepted:
       type: object
@@ -547,7 +709,8 @@ components:
             reason: { const: answer }
             questionId: { $ref: '#/components/schemas/Id' }
             answer: { $ref: '#/components/schemas/Text' }
-          required: [reason, questionId, answer]
+            llm: { $ref: '#/components/schemas/LlmSettings' }
+          required: [reason, questionId, answer, llm]
           additionalProperties: false
         - type: object
           description: The user decided a permission or budget approval
@@ -555,13 +718,15 @@ components:
             reason: { const: approval }
             approvalId: { $ref: '#/components/schemas/Id' }
             decision: { enum: [approved, rejected] }
-          required: [reason, approvalId, decision]
+            llm: { $ref: '#/components/schemas/LlmSettings' }
+          required: [reason, approvalId, decision, llm]
           additionalProperties: false
         - type: object
           description: The user lifted a pause, or a worker is recovering the run after a crash
           properties:
             reason: { enum: [unpaused, recovery] }
-          required: [reason]
+            llm: { $ref: '#/components/schemas/LlmSettings' }
+          required: [reason, llm]
           additionalProperties: false
 
     ReserveRequest:
@@ -849,6 +1014,105 @@ components:
                   required: [outcome, cause, message]
                   additionalProperties: false
           required: [type, payload]
+          additionalProperties: false
+
+    SaveCheckpointRequest:
+      type: object
+      description: |
+        What the agent knows. Text is redacted and Untrusted. No keys or tokens, and no
+        provider-specific content, so a different model can continue.
+      properties:
+        stage: { $ref: '#/components/schemas/Stage' }
+        stepSeq: { type: integer, minimum: 1, description: Same number as in ToolRequest }
+        contextSummary: { $ref: '#/components/schemas/Text' }
+        completedActions:
+          type: array
+          items:
+            type: object
+            properties:
+              toolCallId: { $ref: '#/components/schemas/Id' }
+              summary: { $ref: '#/components/schemas/Text' }
+            required: [toolCallId, summary]
+            additionalProperties: false
+        currentAction:
+          description: |
+            A tool call whose result has not arrived. To recover, send the same call with the same
+            key: Java returns the stored result instead of running it twice.
+          anyOf:
+            - type: object
+              properties:
+                idempotencyKey: { type: string, minLength: 1, maxLength: 200 }
+                summary: { $ref: '#/components/schemas/Text' }
+              required: [idempotencyKey, summary]
+              additionalProperties: false
+            - type: 'null'
+        pendingActions: { type: array, items: { $ref: '#/components/schemas/Text' } }
+        decisions: { type: array, items: { $ref: '#/components/schemas/Text' } }
+        nextAction: { type: [string, 'null'] }
+        provider: { $ref: '#/components/schemas/Provider' }
+        model: { $ref: '#/components/schemas/Text' }
+        langgraphCheckpointId: { type: [string, 'null'] }
+      required: [stage, stepSeq, contextSummary, completedActions, currentAction, pendingActions, decisions, nextAction, provider, model, langgraphCheckpointId]
+      additionalProperties: false
+    SaveCheckpointResponse:
+      type: object
+      properties:
+        checkpointId: { $ref: '#/components/schemas/Id' }
+        seq: { type: integer, minimum: 1 }
+      required: [checkpointId, seq]
+      additionalProperties: false
+    Checkpoint:
+      type: object
+      description: 'Proposed: everything outside `progress` is set by Java, so an agent cannot claim a passed check.'
+      properties:
+        checkpointId: { $ref: '#/components/schemas/Id' }
+        seq: { type: integer, minimum: 1 }
+        contractVersion: { type: integer, minimum: 1 }
+        baseCommitSha: { $ref: '#/components/schemas/Text' }
+        headCommitSha: { type: [string, 'null'] }
+        modifiedFiles: { type: array, items: { $ref: '#/components/schemas/Text' } }
+        checks:
+          type: object
+          properties:
+            build: { $ref: '#/components/schemas/CheckOutcome' }
+            test: { $ref: '#/components/schemas/CheckOutcome' }
+            scan: { $ref: '#/components/schemas/CheckOutcome' }
+          required: [build, test, scan]
+          additionalProperties: false
+        progress: { $ref: '#/components/schemas/SaveCheckpointRequest' }
+      required: [checkpointId, seq, contractVersion, baseCommitSha, headCommitSha, modifiedFiles, checks, progress]
+      additionalProperties: false
+
+    FailoverRequest:
+      type: object
+      properties:
+        purpose: { enum: [planner, coder, reviewer, summariser] }
+        fromProvider: { $ref: '#/components/schemas/Provider' }
+        fromModel: { $ref: '#/components/schemas/Text' }
+        errorCategory:
+          description: |
+            `auth_invalid` is reported so Java can mark the key invalid; it never switches provider.
+            `invalid_request` and `content_filtered` are not sent, because no provider switch helps.
+          enum: [auth_invalid, context_exceeded, rate_limited, timeout, provider_unavailable]
+        httpStatus: { type: [integer, 'null'], minimum: 100, maximum: 599 }
+      required: [purpose, fromProvider, fromModel, errorCategory, httpStatus]
+      additionalProperties: false
+    FailoverResponse:
+      oneOf:
+        - type: object
+          description: Rebuild the context from the latest checkpoint and continue with this model.
+          properties:
+            result: { const: switched }
+            config: { $ref: '#/components/schemas/LlmConfig' }
+          required: [result, config]
+          additionalProperties: false
+        - type: object
+          description: Stop and wait for resume.
+          properties:
+            result: { const: paused }
+            reason:
+              enum: [BYOK_KEY_INVALID, BYOK_RATE_LIMITED, BYOK_PROVIDER_UNAVAILABLE, FREE_TRIAL_QUOTA_EXCEEDED, FREE_TRIAL_RATE_LIMITED, FREE_TRIAL_UNAVAILABLE, NO_COMPATIBLE_PROVIDER]
+          required: [result, reason]
           additionalProperties: false
 
     Error:
