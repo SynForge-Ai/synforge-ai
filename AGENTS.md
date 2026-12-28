@@ -20,12 +20,14 @@
 16. Shivam reviews every PR. See workplan §0 for the 1-day rule and the paths that always need Shivam.
 17. Keep fakes and mocks on until a checkpoint. Connect in this order: contracts, Kush, Piyush, Ayush.
 18. At the end of every session, add an entry to `docs/devlog/<your-name>.md` using the template in `DEVLOG.md`.
+19. BYOK & Free Trial isolation: `task_runs.execution_mode` (`byok` / `free_trial`) is immutable per run — **never** silently fall back from a BYOK run to SynForge-funded keys. Keep Free Trial isolated inside `freetrial/` (`SYNFORGE_FREE_TRIAL_ENABLED`).
+20. Execution Memory: never store API keys or tokens in checkpoints/logs, and always check `tool_calls` (`idempotency_key` + `request_hash`) before retrying any timed-out mutating tool call.
 
 ## Architecture
 
 - `apps/web`: React, TypeScript, Vite, Tailwind.
-- `server`: Java 21, Spring Boot, one codebase run as `api` and `worker` processes.
-- `agents`: Python, FastAPI, LangGraph, LangChain (architecture §9.8). Tools are thin calls to the Java Tool Gateway.
+- `server`: Java 21, Spring Boot, one codebase run as `api` and `worker` processes (includes `byok/` and optional flag-gated `freetrial/`).
+- `agents`: Python, FastAPI, LangGraph, LangChain (architecture §9.8–§9.10). Common LLM Gateway (`agents/llm/`) and shared runtime (`agents/graphs/`); tools are thin calls to the Java Tool Gateway.
 - `runner`: isolated sandbox service. Data: PostgreSQL, Redis, S3-compatible storage.
 - Stack items are proposed decisions until accepted (workplan D-01, D-02).
 
