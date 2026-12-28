@@ -37,14 +37,14 @@ Four rules make parallel work safe:
 
 | Files / module | Owner | Responsibility | Others may | Integration requirement |
 |---|---|---|---|---|
-| `apps/web/**` | **Ayush** | Whole web client, generated types, mocks | Read | Matches `openapi.yaml`; no hand-written API types |
+| `apps/web/**` (incl. optional `features/free-trial/**`) | **Ayush** | Whole web client, BYOK settings UI, optional Free Trial UI, generated types, mocks | Read | Matches `openapi.yaml`; no hand-written API types |
 | `e2e/*.spec.ts`, `e2e/playwright.config.ts`, `e2e/sample-repos/**` | **Ayush** | Journeys and sample repositories | Read; run | Piyush requests sample-repo changes by issue |
 | `J/common/**` except `common/port/**` | **Kush** | Errors, idempotency, paging, IDs | Import | Stable after M0 |
 | `J/security`, `identity`, `github`, `project`, `employee`, `task`, `contract` | **Kush** | Auth, policy, GitHub, projects, hiring, tasks, contracts | Call only through ports | §11 endpoints |
-| `J/review`, `controlroom`, `notification`, `usage`, `events`, `jobs`, `audit` | **Kush** | Review/delivery, Control Room, budgets, outbox/SSE, job queue | Call only through ports | Port contract tests |
+| `J/review`, `controlroom`, `notification`, `usage`, `events`, `jobs`, `audit`, `byok` `[PROPOSED]`, `freetrial` `[PROPOSED]` | **Kush** | Review/delivery, Control Room, budgets, outbox/SSE, job queue, BYOK keys/config, isolated flag-gated Free Trial | Call only through ports | Port contract tests; `freetrial` removable without affecting `byok` |
 | `J/orchestration`, `agentclient`, `tools`, `sandbox`, `evidence` | **Piyush** | Run pipeline, agent service client and internal API, tools, checks, Passport | Call only through ports | Port contract tests |
 | `runner/**` (including `runner/images/`) | **Piyush** | Sandbox service | Read | `RunnerClient` is the only caller |
-| `agents/**` | **Piyush** | LangGraph graphs, role subgraphs, prompts, model calls, Python tests, `Dockerfile`, `requirements.txt`, `.env.example` | Read | Talks to Java only through `contracts/internal.yaml` |
+| `agents/**` (incl. `llm/` Common Gateway, `prompts/`, optional `free_trial/` metadata) | **Piyush** | LangGraph graphs, checkpointer, role subgraphs, Common LLM Gateway & adapters, prompts, Python tests, `Dockerfile`, `requirements.txt`, `.env.example` | Read | Talks to Java only through `contracts/internal.yaml` |
 | `R/roles/**`, `R/rules/evidence.yaml`, `R/application-execution.yml` | **Piyush** | Role definitions, label rules, execution config | Kush reads role files for `/roles` | Role YAML schema frozen in M0 |
 | `R/rules/policy.yaml`, `R/application.yml`, `R/db/migration/**` | **Kush** | Policy, app config, schema | Request changes by issue | Baseline schema frozen in M0 |
 | `e2e/package.json` | **Ayush** | E2E and eval scripts | Piyush requests changes by issue | `eval` script defined in M0 |
@@ -69,10 +69,10 @@ Only the owner writes a table. Others read through a port.
 
 | Writer | Tables |
 |---|---|
-| Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, internal_idempotency_keys, audit_logs; `workflow_templates` (V1) |
-| LangGraph checkpointer (Python, own schema and database user) | Agent state; replaces `task_runs.checkpoint` |
-| Piyush | run_steps, tool_calls, handoffs, task_findings, check_results, artifacts, trust_passports, passport_items, evidence_links; `node_runs` (V1) |
-| Split: `task_runs` | Kush inserts the row. Piyush alone updates `status`, `stage`, `head_commit_sha`, `checkpoint`, `error_code`, timestamps. `ActivityLog` (Kush) alone updates `last_seq` |
+| Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, internal_idempotency_keys, audit_logs; `workflow_templates` (V1); `[PROPOSED]` `llm_provider_credentials`, `workspace_llm_configs` (`V7`), `free_trial_allocations`, `free_trial_providers` (`V8`, isolated) |
+| LangGraph checkpointer (Python, `langgraph` schema, `synforge_agents` user) | Transient graph state (`thread_id = runId`, pending interrupts); never holds API keys or tokens (§9.10) |
+| Piyush | run_steps, tool_calls, handoffs, task_findings, check_results, artifacts, trust_passports, passport_items, evidence_links; `node_runs` (V1); `[PROPOSED]` `run_checkpoints`, `llm_provider_transitions` (`V7`) |
+| Split: `task_runs` | Kush inserts the row (incl. immutable `execution_mode`, `funding_source`, `credential_id` `[PROPOSED]`). Piyush alone updates `status`, `stage`, `head_commit_sha`, `checkpoint`, `latest_checkpoint_id`, `active_provider`, `active_model`, `error_code`, timestamps. `ActivityLog` (Kush) alone updates `last_seq` |
 
 ### Contract Freeze (Milestone 0 — Non-Negotiable)
 
@@ -170,6 +170,11 @@ The default applies if nothing else is agreed, so no work waits on a discussion.
 | D-21 | Role files: §4 lists them in `server/.../resources/roles` and in `agents/roles` | **Accepted (Option A):** YAML definitions stay in `server/` (passed to Python at run start); `agents/roles` holds subgraph code; prompts live in `agents/prompts` | M0 (Done) |
 | D-22 | §3 and §14.2 still show the Java worker calling the LLM | **Accepted (Done):** §3 & §14.2 updated to match §9.8 | M0 (Done) |
 | D-23 | The UX document asks to notify the user when a decision is needed; push is V1, so a closed app gets nothing | Send email as well as in-app for pending approvals and results ready for review (K4-05) | Phase 4 start |
+| D-24 | Free Trial budget caps, expiry & anti-abuse eligibility (§24.5) `[PROPOSED]` | `[TBD]` before enabling `SYNFORGE_FREE_TRIAL_ENABLED=true` | Phase C (`K3-05`) |
+| D-25 | BYOK master KEK backend (`BYOK_KEK_PROVIDER`: KMS vs Vault) (§24.5) `[PROPOSED]` | `[TBD]` (linked to hosting `D-15`; `local` rejected outside `local` profile) | Before staging |
+| D-26 | BYOK backup-provider UX: secondary *user-owned* backup key or always pause (§24.5) `[PROPOSED]` | `[TBD]` (BYOK **never** falls back to SynForge keys either way) | Phase 2 (`K2-05`) |
+| D-27 | Approved cross-provider failover equivalence matrix (`provider`, `model` pairs) (§24.5) `[PROPOSED]` | `[TBD]` (must match tool-calling, structured output & context window) | Phase C (`K3-05`) |
+| D-28 | Checkpoint retention period for `run_checkpoints` & `langgraph` rows (§24.5) `[PROPOSED]` | `[TBD]` (linked to `D-16`) | Phase 6 |
 
 ### Git Discipline
 
@@ -477,6 +482,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | P2-01 | Six `roles/*.yaml` and versioned `agents/prompts/` | None | All six load and validate | 14+4 |
 | P2-02 | `agents/`: `POST /draft-contract` and `/briefing`; Java `ContractDrafter` in `agentclient/` calls it; D-09 participants, estimate, clarifying questions | `fake` model | Valid draft or clear failure | 18+8 |
 | P2-03 | Real model through LangChain, budget reserve and settle calls, secret redaction | Fake `BudgetService` | Same tests pass on fake and real model | 12+5 |
+| P2-04 | `[PROPOSED]` Common LLM Gateway (`agents/llm/`): provider-neutral adapter interface (`fake`, Anthropic, OpenAI, Gemini), capability checks, normalized error taxonomy (`auth_invalid`, `rate_limited`, `timeout`, etc.), ephemeral resolved config (no key persistence) (§9.9) | `fake` adapter | Same contract tests pass across adapters; no provider coupling in graphs | TBD |
 
 #### Kush
 
@@ -486,6 +492,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K2-02 | `PermissionService`, `security/PolicyEngine`, `rules/policy.yaml` | None | Every §7 rule has a test, incl. `POL_ALLOW_GRANTED`; first `deny` or `request_approval` wins; default deny | 16+9 |
 | K2-03 | `usage/`: `BudgetService` reserve/settle, limits, `/usage` | None | Concurrent reserve cannot exceed limit | 10+5 |
 | K2-04 | `task/`, `contract/`: create, messages, `TaskStateMachine`, generate, edit, `CostEstimator`, hash, approve, reject | Fake `ContractDrafter` | Stale version gives 409; illegal transitions rejected; `contract_pending → draft` allowed | 24+10 |
+| K2-05 | `[PROPOSED]` `V7__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols); `ai.synforge.byok` (envelope encryption, `/llm/*` CRUD/validate, `ExecutionModeSelector` locking `execution_mode`); zero silent fallback to SynForge keys (§6.7, §9.9) | `local` KEK profile | Plaintext key never in API/logs/Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end | TBD |
 
 #### Ayush
 
@@ -495,6 +502,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | A2-02 | `features/firstday`: stepper, demo-skipped path, `PermissionEditor`, limit input | MSW | Resumes from server step; widening access confirms | 18+6 |
 | A2-03 | `features/tasks`: `TaskList`, `TaskComposer`, question and answer thread | MSW | 10–10,000 character rule enforced | 18+5 |
 | A2-04 | `features/contracts`: `ContractView`, version history, edit, approve, reject | Contract fixtures | 409 reloads latest version | 20+6 |
+| A2-05 | `[PROPOSED]` BYOK provider, model & encrypted API-key settings UI in `features/settings/` (displays `key_hint` only, validate & revoke actions) | MSW | Never shows/stores plaintext key after save; clear BYOK error states | TBD |
 
 #### Shivam
 
@@ -543,6 +551,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | P3-04 | `evidence/CheckRunner`: build, test, static analysis, secret scan, dependency audit in a clean sandbox; `ArtifactStore` | MinIO | A scan that did not run is `not_run` | 18+8 |
 | P3-05 | Run limits (§8.1), pause, cancel, guidance, `needs_input`, budget stop; commit via `CommitService` | Fake platform flags | No orphan sandbox after cancel or crash | 12+8 |
 | P3-06 | `ask_user` and approval waits with LangGraph `interrupt`; only Java calls `/resume`; no duplicate tool effect when a node re-runs; worker or agent service crash | Fake platform ports | Crash and resume tests pass | 10+6 |
+| P3-07 | `[PROPOSED]` Execution Memory & Continuity (§9.10): save/load 12-field verified `run_checkpoints` via `/internal/checkpoints`, check `tool_calls` (`idempotency_key` + `request_hash`) before retry (no blind replay), rebuild context cleanly on cross-provider failover, strip all secrets/tokens from checkpoints | Fake platform ports + simulated crash | Kill after steps 1–3 & switch provider → completes steps 4–6 with zero duplicate mutating tool calls | TBD |
 
 #### Kush
 
@@ -552,6 +561,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K3-02 | `/runs/{id}`, `/events`, `/stream`: gap-free `seq`, `Last-Event-ID`, heartbeat, permission recheck | Events appended by a test | Killed connection loses and duplicates nothing | 14+7 |
 | K3-03 | `RunContextReader`, `TaskTransitions` real implementations; `CommitService` in `github/GitService` | Contract tests | Real classes pass the same tests as fakes | 14+5 |
 | K3-04 | `notification/`: rules for questions, budget, failures; list, read, preferences | Outbox events from tests | Deduplicated by key | 10+4 |
+| K3-05 | `[PROPOSED]` Execution Memory persistence (`/internal/checkpoints` with `(jobId, fence)` check, `llm_provider_transitions`) + isolated `V8__free_trial.sql` & `ai.synforge.freetrial` (`@ConditionalOnProperty synforge.free-trial.enabled=true`): Redis RPM/RPD/concurrency limits, ToS-compliant rotation, `Resilience4j` health, `/free-trial/status`, `/internal/llm/failover` (§6.7, §9.9, §9.10) | Fake Gateway + Redis Testcontainer | Disabling/removing `freetrial` leaves BYOK green; `429`/timeout rotates via checkpoint; BYOK never calls `freetrial` | TBD |
 
 #### Ayush
 
@@ -695,6 +705,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | A5-03 | `features/controlroom`: `AgentBoard`, `SpendPanel`, `StopAllButton`, 1 s debounced refetch | Fixtures and mock stream | Phone shows status cards | 22+7 |
 | A5-04 | `features/knowledge`, Trust pages, `features/settings` (`PermissionMatrix`, usage); permissions and project rules on `/projects/:id` | MSW | All confirm dialogs in §12.1 present; a project shows its permissions and rules | 28+8 |
 | A5-05 | Phone pass on every screen (§12.3), phone approval card, accessibility | Mocks | Playwright phone profile passes | 16+7 |
+| A5-06 | `[PROPOSED]` Optional `features/free-trial/` UI (quota/remaining usage banner, cleanly hidden when `GET /free-trial/status` returns 404/disabled) | MSW | App works cleanly with Free Trial off | TBD |
 
 #### Shivam
 
@@ -737,7 +748,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | ID | Task and files | Stand-in | Done when | h |
 |---|---|---|---|---|
 | P6-01 | gVisor (`runsc`) runner images and isolation tests | Local host with gVisor | Egress, metadata, host file, fork bomb blocked | 12+16 |
-| P6-02 | §22 failures: model down, invalid output, runner loss, agent service down, circuit breaker | Fault-injecting fakes | Nothing marked done on failure | 12+18 |
+| P6-02 | §22 failures: model down, invalid output, runner loss, agent service down, circuit breaker, plus `[PROPOSED]` cross-provider chaos failover test (kill Provider A after steps 1–3 → Provider B finishes steps 4–6 via `run_checkpoints`) | Fault-injecting fakes | Nothing marked done on failure; zero duplicate mutating tool calls | 12+18 |
 | P6-03 | AI-module bugs from CP reports | — | No open critical or high | 4+8 |
 
 #### Kush
@@ -936,7 +947,8 @@ Independence: work against fake platform ports and the fake LLM. Never wait for 
 Safety: sandbox holds no credentials; repository and agent text is untrusted data;
 no tool may push, merge, approve or change permissions or limits; labels are set by code.
 Python never runs commands or edits files; every tool calls the Java Tool Gateway with an idempotency key.
-Python holds the LLM key only, never GitHub or platform database credentials.
+Python holds the ephemeral LLM key only in memory for the active call (never persisted in checkpoints or logs), never GitHub or platform database credentials.
+Never silently switch a BYOK run to SynForge-funded Free Trial keys. Check `tool_calls` before retrying any timed-out tool call.
 Testing: ./mvnw test; pytest in agents/; runner tests; contract tests; attack fixtures; show real output.
 Git: work ONLY on branch piyush (no new branches), commit "piyush(<task-id>): ...", small PRs into dev.
 Done: acceptance criteria met, tests pass, only owned files changed, devlog entry written.

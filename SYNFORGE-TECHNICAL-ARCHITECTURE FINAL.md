@@ -2,13 +2,15 @@
 
 > Use this document to understand, build or extend SynForge AI. It covers the architecture, features, folder structure, data model, API contracts, policy rules, AI layer contracts and implementation instructions. Give it to any AI coding assistant or new developer for accurate, context-aware help.
 >
-> **Status:** nothing here is built yet. Product behaviour comes from the *SynForge Updated Product & User Experience* document ("UX"). Technology and design choices the UX does not state are **proposed decisions** until accepted.
+> **Status:** Early M0 foundation is in place (see §24 for the verified code-level audit). Core product features remain unbuilt. Product behaviour comes from the *SynForge Updated Product & User Experience* document ("UX"). Technology and design choices the UX does not state are **proposed decisions** until accepted.
+>
+> **Revision (2026-12-28):** Evolved for the **BYOK (primary) + isolated Free Trial (secondary)** LLM business model, multi-provider routing/failover, and provider-independent **Execution Memory & Checkpointing**.
 
 **Problem statement:** engineering work can be delegated to AI only if people stay in control of it and can check what was actually done.
 
-**Markers:** `[MVP]` first release · `[V1]` next release · `[F]` future · `[PD]` proposed decision · `[TBD]` open.
+**Markers:** `[MVP]` first release · `[V1]` next release · `[F]` future · `[PD]` proposed decision · `[TBD]` open · `[EXISTING]` verified in repo · `[PARTIAL]` schema/contract/interface only (runtime incomplete) · `[PROPOSED]` new design, not implemented yet · `[DECISION NEEDED]` unresolved team decision.
 
-**Contents:** 1 Overview · 2 Tech Stack · 3 Architecture · 4 Folder Structure · 5 Environment Variables · 6 Data Model · 7 Policy and Evidence Rules · 8 Task Execution Pipeline · 9 AI Layer Contract · 10 User-Facing Output Format · 11 API Reference · 12 Screens and Frontend · 13 User Flows · 14 Backend and Implementation Notes · 15 Third-Party Services · 16 Demo and Test Data · 17 Not Built · 18 Safety, Security and Compliance · 19 Five Innovations · 20 Deployment · 21 Testing · 22 Failure Handling · 23 Coverage and Build Rules · Quick Start
+**Contents:** 1 Overview · 2 Tech Stack · 3 Architecture · 4 Folder Structure · 5 Environment Variables · 6 Data Model · 7 Policy and Evidence Rules · 8 Task Execution Pipeline · 9 AI Layer Contract (incl. §9.8–§9.10) · 10 User-Facing Output Format · 11 API Reference · 12 Screens and Frontend · 13 User Flows · 14 Backend and Implementation Notes · 15 Third-Party Services · 16 Demo and Test Data · 17 Not Built · 18 Safety, Security and Compliance · 19 Five Innovations · 20 Deployment · 21 Testing · 22 Failure Handling · 23 Coverage and Build Rules · 24 Code-Level Audit, Execution Memory Audit & Implementation Roadmap · Quick Start
 
 ---
 
@@ -47,6 +49,8 @@ SynForge AI lets users **hire AI employees to do engineering work, stay in contr
 | P5 | Unverified, skipped and failed work is shown | Passport label rules |
 | P6 | Repository content is data, never instructions | Context builder, policy checks, sandbox |
 | P7 | Every state change is recorded and replayable | Transactional outbox, ordered events |
+| P8 | BYOK is isolated from Free Trial; a BYOK request never silently switches to SynForge-funded keys | `execution_mode` locked per run; `ExecutionModeSelector`; disabled `freetrial` module cannot be called on `byok` runs |
+| P9 | Execution progress survives provider outages, restarts, and model switches | Durable, provider-independent Execution Memory (`run_checkpoints` + LangGraph Postgres checkpointer + idempotent tools) |
 
 ### Assumptions
 
@@ -60,6 +64,7 @@ SynForge AI lets users **hire AI employees to do engineering work, stay in contr
 | A6 | MVP supports a small set of stacks, chosen at Milestone 0 `[TBD]`. Others get a briefing that states the limitation. |
 | A7 | Pricing and payments are `[TBD]`. Usage and limits are built; charging is not. |
 | A8 | UI text and agent output are English in MVP. |
+| A9 | Initial expected scale is ~200–300 registered users. BYOK is the primary production mode; Free Trial is an optional, SynForge-funded secondary mode that can be disabled or removed without affecting BYOK. |
 
 ---
 
@@ -72,7 +77,7 @@ SynForge AI lets users **hire AI employees to do engineering work, stay in contr
 | Purpose | Library/Tool | Why / alternative |
 |---|---|---|
 | Language, build | TypeScript, Vite | Fast builds; Next.js if server rendering is needed |
-| UI | React, Tailwind CSS | Component reuse, responsive utilities |
+| UI | React, Tailwind CSS, `shadcn/ui` `[PD]` | Component reuse, responsive utilities |
 | Routing | React Router | Guards and lazy routes |
 | Server state | TanStack Query | Caching, refetch on events |
 | Local state | Zustand | Small; Redux Toolkit alternative |
@@ -101,8 +106,8 @@ SynForge AI lets users **hire AI employees to do engineering work, stay in contr
 | Database | PostgreSQL | Relational integrity, JSONB |
 | Cache, pub/sub, limits | Redis | Cross-instance event fan-out |
 | Artifacts | S3-compatible storage (MinIO locally) | Cheap, signed URLs |
-| AI agent service (`/agents`) | Python, FastAPI, LangGraph, LangChain | Agent loop and collaboration (§9.8); LangGraph4j/LangChain4j are the all-Java alternative |
-| LLM | LangChain chat models; Anthropic API first | Change provider by configuration |
+| AI agent service (`/agents`) | Python, FastAPI, LangGraph, LangChain, Tree-sitter `[PD]` | Agent loop, code parsing, collaboration (§9.8); `langgraph-checkpoint-postgres` `[PROPOSED]` for persistent graph state (§9.10) |
+| LLM | Common LLM Gateway (provider-neutral LangChain adapters: `fake`, Anthropic, OpenAI, Gemini) `[PROPOSED]` | Dual mode: **BYOK** (primary, user keys) and isolated **Free Trial** (secondary, SynForge keys, §9.9). Final default provider for Free Trial/first integration is `D-06` `[DECISION NEEDED]` |
 | Email | SMTP provider behind `MailSender` | Swappable |
 | Repository access | GitHub App | Per-repository, short-lived tokens |
 | Packaging, CI | Docker Compose, GitHub Actions | Kubernetes `[F]` |
@@ -175,13 +180,38 @@ flowchart LR
   API --> OAUTH["GitHub and Google OAuth"]
 ```
 
+### 3.1b Dual-Mode LLM & Execution Continuity Flow `[PROPOSED]`
+
+```mermaid
+flowchart TB
+  REQ["User Request / Task Run"] --> EMS["Execution Mode Selector (Java)<br/>Locks task_runs.execution_mode"]
+  EMS -->|"byok (primary)"| BYOK["BYOK Module (ai.synforge.byok)<br/>User API Keys (encrypted at rest)<br/>User Provider &amp; Model Choice"]
+  EMS -->|"free_trial (optional, flag-gated)"| FT["Free Trial Module (ai.synforge.freetrial)<br/>SynForge Key Refs · Quota &amp; Rate Limits<br/>Model Routing · Rotation · Failover"]
+  BYOK --> CFG["Resolved Ephemeral LLM Config<br/>(in-memory only, never persisted)"]
+  FT --> CFG
+  CFG --> GW["Common LLM Gateway (agents/llm/)<br/>Provider Adapters · Timeouts · Retries<br/>Error Normalization · Schema Validation · Usage"]
+  GW --> RT["Shared Python Agent Runtime (agents/graphs/)<br/>LangGraph StateGraph"]
+  RT <--> EM["Execution Memory &amp; Checkpointing<br/>Java run_checkpoints (durable truth) +<br/>LangGraph Postgres Checkpointer (langgraph schema)"]
+  RT -->|"POST /internal/* (idempotency keys)"| JAVA["Java Backend Services<br/>Policy · Budget · Tool Gateway · ActivityLog"]
+  JAVA --> RUN["Isolated Runner Sandbox"]
+  JAVA --> TP["Verification &amp; Trust Passport"]
+```
+
+**Hard isolation rules:**
+- `execution_mode` (`byok` or `free_trial`) is fixed when a `task_run` is created.
+- A `byok` run **never** routes into `ai.synforge.freetrial` or falls back to SynForge-funded API keys.
+- Setting `SYNFORGE_FREE_TRIAL_ENABLED=false` (or removing the `freetrial` package and its isolated migration) leaves BYOK, the Common LLM Gateway, Agent Runtime, Execution Memory, Tool Gateway, and Trust Passport **100% functional**.
+
 ### 3.2 Components
 
 | Component | Responsibility | Never does |
 |---|---|---|
 | Web client | UI, forms, live views | Enforce security by itself |
 | API | Authentication, authorization, validation, commands, queries, SSE | Run user code or long LLM loops |
-| Worker | Jobs, orchestration, agent loop, notifications | Accept public traffic |
+| Worker | Jobs, orchestration, tool gateway, execution mode selection, notifications | Accept public traffic or run untrusted repo code |
+| Agent service (`/agents`) `[PARTIAL]` | Shared LangGraph runtime, Common LLM Gateway, provider adapters, response validation, graph checkpointing | Hold GitHub/platform DB credentials, run commands, or make billing/policy decisions |
+| BYOK module (`byok/`) `[PROPOSED]` | User/workspace encrypted API-key storage, provider/model preferences, validation, ephemeral key resolution | Fall back to SynForge-funded keys or expose plaintext keys |
+| Free Trial module (`freetrial/`) `[PROPOSED]` | SynForge-funded key refs, quotas, concurrency/rate limits, compliant provider rotation, failover selection (feature-flagged) | Duplicate the LLM Gateway, Agent Runtime, or Execution State Manager |
 | Runner | Create sandboxes, execute commands, return output | Hold GitHub, LLM or database credentials |
 | PostgreSQL | Source of truth | — |
 | Redis | Event fan-out, rate limits, short caches | Store anything that cannot be rebuilt |
@@ -195,8 +225,8 @@ flowchart LR
 | API → Browser | SSE | Same session |
 | API ↔ Worker | `jobs` and `outbox_events` tables; Redis pub/sub | Private network, database credentials |
 | Worker → Runner | gRPC or HTTPS | Mutual TLS, per-run token |
-| Worker ↔ Agent service | Internal HTTP (JSON) | Private network, per-run or short-lived service token (§9.8) |
-| Agent service → LLM | HTTPS | API key from secret store |
+| Worker ↔ Agent service | Internal HTTP (JSON) | Private network, per-run or short-lived service token (§9.8); ephemeral decrypted API key sent in-memory only, never logged/checkpointed |
+| Agent service → LLM | HTTPS | Resolved provider key (BYOK or Free Trial) for that execution only |
 | Worker/API → GitHub | REST, git over HTTPS | App JWT → installation token |
 | GitHub → API | HTTPS webhook | `X-Hub-Signature-256` HMAC |
 
@@ -292,7 +322,8 @@ synforge/
 │   │   ├── features/                 # each: api.ts, hooks.ts, pages/, components/
 │   │   │   ├── marketing/  auth/  onboarding/  github/  projects/  dashboard/
 │   │   │   ├── employees/  firstday/  tasks/  contracts/  timeline/  collaboration/
-│   │   │   └── controlroom/  passport/  review/  notifications/  knowledge/  settings/
+│   │   │   ├── controlroom/  passport/  review/  notifications/  knowledge/  settings/
+│   │   │   └── free-trial/                   # [PROPOSED] optional Free Trial UI (removable without affecting BYOK)
 │   │   ├── shared/
 │   │   │   ├── ui/                   # Button, Card, ConfirmDialog, StatusBadge, EmptyState
 │   │   │   ├── api/client.ts         # CSRF, idempotency key, error mapping
@@ -306,8 +337,10 @@ synforge/
 │   └── src/main/
 │       ├── java/ai/synforge/
 │       │   ├── SynForgeApplication.java     # profile selects api or worker
-│       │   ├── common/        # ApiError, ErrorHandler, Idempotency, Paging, Ids
-│       │   ├── security/      # SecurityConfig, SessionFilter, PolicyEngine, RateLimiter
+│       │   ├── common/        # [PARTIAL] ApiError, ErrorHandler, HealthController (existing), Idempotency, Paging, Ids, port/ (on dev)
+│       │   ├── security/      # [PARTIAL] SecurityConfig (existing), SessionFilter, PolicyEngine, RateLimiter
+│       │   ├── byok/          # [PROPOSED] primary BYOK module: credentials, envelope encryption, provider config, resolver
+│       │   ├── freetrial/     # [PROPOSED] isolated Free Trial module (@ConditionalOnProperty synforge.free-trial.enabled=true)
 │       │   ├── identity/      # AuthController, OAuthService, EmailCodeService, WorkspaceService
 │       │   ├── github/        # GitHubAppAuth, GitHubClient, WebhookController, GitService
 │       │   ├── project/       # ProjectController, AnalysisJobHandler, BriefingService, KnowledgeService
@@ -333,7 +366,7 @@ synforge/
 │           ├── prompts/               # versioned system prompts
 │           └── rules/                 # policy.yaml, evidence.yaml (§7)
 │   └── src/test/                      # unit, integration (Testcontainers), fixtures
-├── agents/                            # Python: graphs/, roles/, tools/ (call Java), llm/, tests/
+├── agents/                            # [PARTIAL] Python FastAPI: app/main.py (existing), graphs/, roles/, tools/, llm/ (Common Gateway), prompts/ (D-21), free_trial/ (optional metadata only [PROPOSED]), tests/
 ├── runner/                            # SandboxController, ExecService, OutputLimiter
 │   └── images/                        # base image per supported stack
 ├── contracts/                         # openapi.yaml, events/*.json, llm/*.json, fixtures/
@@ -387,6 +420,20 @@ RUNNER_URL=http://localhost:8090
 SANDBOX_RUNTIME=runc            # runsc (gVisor) required in staging and production
 PASSPORT_SIGNING_KEY_PATH=
 PASSPORT_SIGNING_KEY_ID=local-1
+# BYOK credential encryption [PROPOSED] — master KEK reference (never store plaintext user API keys)
+BYOK_KEK_PROVIDER=local         # kms | vault | local (local rejected outside local profile)
+BYOK_KEK_REF=
+# Free Trial isolation & controls [PROPOSED] — set false to disable Free Trial completely without affecting BYOK
+SYNFORGE_FREE_TRIAL_ENABLED=false
+FREE_TRIAL_DAILY_BUDGET_MICRO=0
+FREE_TRIAL_PER_USER_BUDGET_MICRO=0
+FREE_TRIAL_MAX_CONCURRENT_RUNS=1
+FREE_TRIAL_RPM_LIMIT=10
+FREE_TRIAL_RPD_LIMIT=50
+# SynForge-funded provider secret references (Free Trial only; leave empty when Free Trial is disabled)
+FREE_TRIAL_ANTHROPIC_SECRET_REF=
+FREE_TRIAL_OPENAI_SECRET_REF=
+FREE_TRIAL_GEMINI_SECRET_REF=
 VAPID_PUBLIC_KEY=
 VAPID_PRIVATE_KEY=
 ```
@@ -398,11 +445,17 @@ Outside `local`, startup fails if any secret is empty or a placeholder, or if `S
 ```dotenv
 PLATFORM_INTERNAL_URL=http://localhost:8080/internal
 CHECKPOINT_DATABASE_URL=postgresql://synforge_agents:change-me@localhost:5432/synforge
+# Default mode/fallback for local tests only; production calls receive ephemeral resolved config from Java [PROPOSED]
 LLM_PROVIDER=fake
-LLM_API_KEY=
 LLM_MODEL_PLANNER=
 LLM_MODEL_CODER=
 LLM_MODEL_REVIEWER=
+# Timeout & retry caps for the Common LLM Gateway [PROPOSED]
+LLM_TIMEOUT_SECONDS=120
+LLM_MAX_RETRIES=2
+# Do NOT store user BYOK keys or long-lived SynForge Free Trial keys in Python env/checkpoints in production.
+# Local dev only (when running Python standalone with a real key):
+LLM_API_KEY=
 ```
 
 ### Web client (build-time, never secrets)
@@ -859,6 +912,155 @@ Execution sessions are `task_runs`; agent messages are `task_messages` (author `
 
 Colour is never the only signal.
 
+### 6.7 BYOK, Free Trial & Execution Memory Schema `[PROPOSED]`
+
+> **Existing baseline (`[EXISTING]`):** Migrations `V1`–`V5` (on `shivam`, plus `V6__work_contracts_risks.sql` on `origin/dev`) define **48 tables** including `task_runs` (`checkpoint jsonb`, `head_commit_sha`, `stage`, `last_seq`), `run_steps`, `tool_calls` (`idempotency_key UNIQUE`, `request_hash`, `response`), `activity_events`, `commits`, `artifacts`, `check_results`, `jobs` (`workspace_id`, `fence`, `lease_expires_at`, `attempts`), `internal_idempotency_keys`, `usage_records`, `spending_limits`, `workspaces`, and `audit_logs`.
+> **Do not duplicate** `usage_records`, `spending_limits`, `task_runs`, or `tool_calls`. Keep Free Trial migrations separate (`V8__free_trial.sql`) so Free Trial can be skipped or dropped cleanly without affecting BYOK.
+
+#### Proposed column additions to existing tables (`V7__byok_and_execution_memory.sql`) `[PROPOSED]`
+
+```sql
+-- Bind each run immutably to its execution mode and funding source (no silent BYOK -> SynForge switch).
+ALTER TABLE task_runs
+  ADD COLUMN execution_mode text NOT NULL DEFAULT 'byok'
+    CHECK (execution_mode IN ('byok', 'free_trial')),
+  ADD COLUMN funding_source text NOT NULL DEFAULT 'user'
+    CHECK (funding_source IN ('user', 'synforge', 'platform_demo')),
+  ADD COLUMN credential_id uuid,             -- FK -> llm_provider_credentials (NULL for free_trial / fake)
+  ADD COLUMN active_provider text,
+  ADD COLUMN active_model text,
+  ADD COLUMN latest_checkpoint_id uuid;      -- FK -> run_checkpoints
+
+-- Attribute usage by mode, provider, and payer without duplicating usage_records.
+ALTER TABLE usage_records
+  ADD COLUMN execution_mode text CHECK (execution_mode IN ('byok', 'free_trial')),
+  ADD COLUMN provider text,
+  ADD COLUMN funding_source text CHECK (funding_source IN ('user', 'synforge', 'platform_demo')),
+  ADD COLUMN billing_account_ref text;
+CREATE INDEX usage_by_mode_time ON usage_records (execution_mode, created_at DESC);
+```
+
+#### Proposed new tables — BYOK & Execution Memory (`V7__byok_and_execution_memory.sql`) `[PROPOSED]`
+
+```sql
+-- Owner: Kush (ai.synforge.byok). Stores envelope-encrypted user API keys; plaintext is never persisted.
+CREATE TABLE llm_provider_credentials (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL REFERENCES workspaces,
+  user_id uuid REFERENCES users,              -- NULL = workspace-shared key
+  provider text NOT NULL CHECK (provider IN ('anthropic', 'openai', 'gemini')),
+  label text NOT NULL,
+  encrypted_key bytea NOT NULL,               -- AES-GCM ciphertext encrypted by DEK
+  wrapped_dek bytea NOT NULL,                 -- DEK wrapped by KMS / Vault KEK
+  key_version text NOT NULL,
+  key_hint text NOT NULL,                     -- last 4 chars only, e.g. '...9a4F'
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'invalid', 'revoked')),
+  last_validated_at timestamptz,
+  created_by uuid NOT NULL REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz
+);
+CREATE INDEX byok_creds_ws_status ON llm_provider_credentials (workspace_id, provider) WHERE status = 'active';
+
+-- Owner: Kush (ai.synforge.byok). Selected provider/model per workspace and optional purpose.
+CREATE TABLE workspace_llm_configs (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL REFERENCES workspaces,
+  purpose text NOT NULL CHECK (purpose IN ('default', 'planner', 'coder', 'reviewer')),
+  credential_id uuid REFERENCES llm_provider_credentials,
+  provider text NOT NULL CHECK (provider IN ('anthropic', 'openai', 'gemini', 'fake')),
+  model text NOT NULL,
+  mode_preference text NOT NULL DEFAULT 'byok_only'
+    CHECK (mode_preference IN ('byok_only', 'free_trial')),
+  updated_by uuid REFERENCES users,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (workspace_id, purpose)
+);
+
+-- Owner: Piyush (orchestration/). Durable, provider-independent verified Execution Memory.
+CREATE TABLE run_checkpoints (
+  id uuid PRIMARY KEY,
+  run_id uuid NOT NULL REFERENCES task_runs ON DELETE CASCADE,
+  seq int NOT NULL,
+  phase text NOT NULL CHECK (phase IN ('understand', 'plan', 'code', 'test', 'finalize')),
+  step_id uuid REFERENCES run_steps,
+  base_commit_sha text NOT NULL,
+  head_commit_sha text,
+  modified_files jsonb NOT NULL DEFAULT '[]',
+  completed_actions jsonb NOT NULL DEFAULT '[]',
+  pending_actions jsonb NOT NULL DEFAULT '[]',
+  current_action jsonb,
+  test_summary jsonb NOT NULL DEFAULT '{}',
+  decisions jsonb NOT NULL DEFAULT '[]',
+  context_summary text NOT NULL DEFAULT '',
+  next_action jsonb,
+  verified boolean NOT NULL DEFAULT false,
+  provider_at_save text,
+  model_at_save text,
+  langgraph_checkpoint_id text,               -- reference to langgraph schema checkpoint row
+  content_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (run_id, seq)
+);
+CREATE INDEX run_checkpoints_verified ON run_checkpoints (run_id, seq DESC) WHERE verified = true;
+
+-- Owner: Piyush (orchestration/) or Kush (audit/). Audit log of every provider/model transition.
+CREATE TABLE llm_provider_transitions (
+  id bigserial PRIMARY KEY,
+  run_id uuid NOT NULL REFERENCES task_runs ON DELETE CASCADE,
+  checkpoint_id uuid REFERENCES run_checkpoints,
+  execution_mode text NOT NULL CHECK (execution_mode IN ('byok', 'free_trial')),
+  from_provider text,
+  from_model text,
+  to_provider text NOT NULL,
+  to_model text NOT NULL,
+  reason_code text NOT NULL,                  -- e.g. rate_limited, timeout, provider_unavailable, user_switch
+  http_status int,
+  retryable boolean NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX llm_transitions_by_run ON llm_provider_transitions (run_id, at DESC);
+```
+
+#### Proposed isolated Free Trial tables (`V8__free_trial.sql` — optional, removable) `[PROPOSED]`
+
+```sql
+-- Owner: Kush (ai.synforge.freetrial). Only applied/used when SYNFORGE_FREE_TRIAL_ENABLED=true.
+-- Reuses spending_limits for atomic USD reservation (§18.4); stores trial-specific quota & eligibility.
+CREATE TABLE free_trial_allocations (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL UNIQUE REFERENCES workspaces,
+  spending_limit_id uuid REFERENCES spending_limits,
+  status text NOT NULL DEFAULT 'eligible'
+    CHECK (status IN ('eligible', 'active', 'exhausted', 'suspended', 'expired')),
+  granted_micro bigint NOT NULL CHECK (granted_micro >= 0),
+  max_concurrent_runs int NOT NULL DEFAULT 1,
+  rpm_limit int NOT NULL DEFAULT 10,
+  rpd_limit int NOT NULL DEFAULT 50,
+  expires_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- SynForge-managed Free Trial provider pool. Stores secret MANAGER references only, NEVER API keys.
+CREATE TABLE free_trial_providers (
+  id uuid PRIMARY KEY,
+  provider text NOT NULL CHECK (provider IN ('anthropic', 'openai', 'gemini')),
+  model text NOT NULL,
+  secret_ref text NOT NULL,                   -- KMS/Vault/env secret reference name
+  priority int NOT NULL,
+  enabled boolean NOT NULL DEFAULT false,
+  terms_reviewed_at timestamptz,              -- must be non-null before enabling in production
+  max_rpm int NOT NULL,
+  max_tpm int NOT NULL,
+  health_status text NOT NULL DEFAULT 'healthy'
+    CHECK (health_status IN ('healthy', 'degraded', 'cooldown', 'disabled')),
+  cooldown_until timestamptz,
+  UNIQUE (provider, model)
+);
+```
+
+*Separate checkpointer schema (`[PROPOSED]`, `K0-05`):* Python `langgraph-checkpoint-postgres` owns its own PostgreSQL schema (`langgraph`) accessed only by the `synforge_agents` role, which has zero privileges on `public` platform tables (including `llm_provider_credentials` and `free_trial_providers`).
+
 ---
 
 ## 7. Policy and Evidence Rules (`server/src/main/resources/rules/`)
@@ -1212,6 +1414,104 @@ The AI layer runs as a separate Python service, `/agents`. **This section replac
 
 ---
 
+### 9.9 BYOK + Free Trial LLM Architecture, Routing & Failover `[PROPOSED]`
+
+#### Execution Mode Selector (`ai.synforge.byok` + optional `ai.synforge.freetrial`)
+At run creation (`task_runs` insert), Java resolves the execution mode **once** and persists it immutably on `task_runs.execution_mode`:
+1. If the workspace has an active BYOK credential for the requested purpose (`default`/`planner`/`coder`/`reviewer`) and `mode_preference = 'byok_only'` → **`byok`** (`funding_source = 'user'`).
+2. Else if `synforge.free-trial.enabled = true`, the Free Trial module is present, and the workspace has an active `free_trial_allocations` row within budget/rate limits → **`free_trial`** (`funding_source = 'synforge'`).
+3. Else → reject cleanly with `422 BYOK_KEY_REQUIRED` (or `422 FREE_TRIAL_DISABLED` / `FREE_TRIAL_QUOTA_EXCEEDED`).
+
+> **Non-negotiable invariant (`NO_SILENT_FALLBACK`):** A `byok` run **never** calls `ai.synforge.freetrial` and **never** falls back to SynForge-funded API keys. If a BYOK key is revoked, invalid, rate-limited, or its provider is down, the run pauses/fails visibly with a `BYOK_*` error so the user can fix the key or switch providers explicitly.
+
+#### Common LLM Gateway (`agents/llm/`)
+One shared, provider-independent gateway used by **both** BYOK and Free Trial (zero duplication):
+- **Adapter interface:** `complete(messages, tools, response_schema, resolved_config) -> NormalizedResponse` with adapters for `fake`, `anthropic`, `openai`, and `gemini` (LangChain chat model wrappers).
+- **Capabilities checked before calling:** tool calling, structured output / JSON Schema, max context window, streaming support. Incompatible target models are skipped during failover.
+- **Responsibilities:** timeouts (`LLM_TIMEOUT_SECONDS`), bounded retries on transient `429`/`5xx`, response schema validation with one repair attempt (§9.4), secret redaction, normalized token/cost reporting, and **normalized error taxonomy**:
+
+| Error Category | Example Cause | Retry Same Provider? | Failover Allowed? |
+|---|---|---|---|
+| `auth_invalid` | Invalid/revoked API key (`401`/`403`) | No | **No** (mark BYOK key `invalid` / alert operator on Free Trial) |
+| `invalid_request` | Malformed prompt/schema (`400`) | No | **No** |
+| `content_filtered` | Provider safety block | No | **No** (surface to user as `needs_input`) |
+| `context_exceeded` | Input > model window | No (summarize context first) | Only to larger-window compatible model (if allowed) |
+| `rate_limited` | `429` / RPM/TPM hit | Backoff per `Retry-After` | **Free Trial:** yes (after cooldown) · **BYOK:** only to another user-configured BYOK provider |
+| `timeout` / `provider_unavailable` | Network timeout / `500`/`502`/`503`/`529` | Up to `LLM_MAX_RETRIES` | **Free Trial:** yes · **BYOK:** only to another user-configured BYOK provider |
+
+#### Free Trial Module (`ai.synforge.freetrial`, feature-flagged)
+Enabled only when `SYNFORGE_FREE_TRIAL_ENABLED=true`. Can be deleted cleanly without touching BYOK, the Common LLM Gateway, Agent Runtime, or Execution Memory:
+- **Provider rotation & compliance:** Rotates across enabled `free_trial_providers` rows (`terms_reviewed_at IS NOT NULL`) respecting each provider's published rate-limit headers (`Retry-After`, `x-ratelimit-*`) and per-provider cooldowns (`cooldown_until`). Never uses rotation to evade provider terms or limits.
+- **Rate & concurrency limits:** Enforced via Redis counters (`ft:rpm:<ws>:<min>`, `ft:rpd:<ws>:<day>`, `ft:conc:<ws>`) plus existing PostgreSQL `spending_limits` atomic reservation (§18.4). If Redis is unavailable, Free Trial fails closed (`503 FREE_TRIAL_UNAVAILABLE`).
+- **Health tracking:** Simple per-provider circuit state (using existing `Resilience4j` dependency in `server/pom.xml`) — no separate monitoring stack needed at ~200–300 users.
+- **Cost & spending caps:** Global daily cap + per-workspace cap + per-run cap (`FREE_TRIAL_DAILY_BUDGET_MICRO`, `FREE_TRIAL_PER_USER_BUDGET_MICRO`).
+
+#### Provider Failover & Continuation Sequence `[PROPOSED]`
+
+```mermaid
+sequenceDiagram
+  participant RT as Python Agent Runtime
+  participant GW as Common LLM Gateway
+  participant J as Java Backend (orchestration / freetrial / byok)
+  participant DB as PostgreSQL (run_checkpoints + transitions)
+  participant P2 as Provider B (compatible)
+  RT->>GW: LLM call (Provider A)
+  GW-->>RT: Normalized error (timeout / 5xx / 429)
+  RT->>J: POST /internal/events (provider failure + latest checkpoint ref)
+  J->>DB: Load latest verified run_checkpoint
+  alt execution_mode == byok (no user backup provider)
+    J-->>RT: Pause run (BYOK_PROVIDER_UNAVAILABLE) — NEVER use SynForge key
+  else failover eligible (free_trial OR user-configured BYOK backup)
+    J->>J: Select compatible healthy provider + check ToS/rate/budget
+    J->>DB: Insert llm_provider_transitions audit row
+    J-->>RT: Resolved ephemeral config (Provider B) + verified checkpoint state
+    RT->>GW: Restore provider-independent context &amp; continue from next_action
+    GW->>P2: Request (idempotent step; no blind tool replay)
+    P2-->>GW: Normalized response
+  end
+```
+
+---
+
+### 9.10 Execution Memory, Checkpointing & Continuity `[PROPOSED]`
+
+#### Three Distinct Memory Types
+| Memory Type | Purpose | Lifetime | Storage |
+|---|---|---|---|
+| **Conversation Memory** | Previous user/agent messages in a task thread | Task lifetime | `task_messages` (`[EXISTING]` SQL) |
+| **Agent Memory** | Approved project rules, decisions, and shared context | Project lifetime | `knowledge_entries` (`[EXISTING]` SQL) |
+| **Execution Memory** | Actual durable task progress enabling safe continuation across outages, restarts, interrupts, and provider switches | Run lifetime (+ audit) | `run_checkpoints` (`[PROPOSED]`) + `task_runs` / `run_steps` / `tool_calls` (`[EXISTING]` SQL) + LangGraph `langgraph` schema (`[PROPOSED]`) |
+
+#### Dual-Layer State Authority (No Competing Source of Truth)
+- **Java PostgreSQL (`public` schema) is the single durable source of truth** for task state, run state, approved contract, executed tool calls (with `idempotency_key`, `request_hash`, `response`), commits, artifacts, test results, and verified `run_checkpoints`.
+- **Python LangGraph checkpointer (`langgraph` schema, `synforge_agents` user)** holds transient/graph-internal execution state (current node, graph edges, pending `interrupt` payloads, `thread_id = runId`) for fast intra-provider resume.
+- On **cross-provider failover** or **process restart**, Python rebuilds the model context from the latest **verified `run_checkpoints` row** (plus normalized tool results), never relying on provider-proprietary opaque reasoning blocks or tool-call IDs.
+
+#### Required Checkpoint Payload (`run_checkpoints`)
+Every verified checkpoint saves enough state for a *different* model/provider to resume cleanly without restarting steps 1–3:
+1. Original task request & approved contract reference (`base_commit_sha`, `contract_id`, `content_hash`).
+2. `context_summary` — condensed, secret-redacted relevant context & key findings.
+3. `phase` — current execution phase (`understand` | `plan` | `code` | `test` | `finalize`).
+4. `completed_actions` — list of verified finished steps/tool calls (with `tool_call_id` / `idempotency_key` references).
+5. `pending_actions` — remaining planned steps.
+6. `current_action` — in-flight action (if any), marked unverified until tool result returns.
+7. `modified_files` & `head_commit_sha` — actual repository state from Java/Runner.
+8. `test_summary` — latest `build`/`test`/`scan` results (`passed` / `failed` / `not_run`).
+9. `decisions` — key architectural/implementation decisions and intermediate outputs.
+10. `verified` — `true` only after Java confirms corresponding tool/commit/check state persisted.
+11. `provider_at_save`, `model_at_save`, `langgraph_checkpoint_id`, `content_hash`.
+12. `next_action` — recommended safe next step for the resuming model.
+
+*Security rule:* **API keys, bearer tokens, run tokens, and service tokens MUST NEVER be stored in `run_checkpoints` or the LangGraph checkpointer** (matches `contracts/internal.yaml` line 134).
+
+#### Save Triggers & Safe Recovery (No Blind Replay)
+- **Save checkpoint after:** each completed `run_step`, each mutating `tool_call` (`apply_patch`, `run_command`, `install_dependencies`), every `check_results` completion, before every `ask_user`/approval `interrupt`, before every provider switch, and on clean pause/stop.
+- **No blind replay after timeout:** Because `tool_calls` already has `idempotency_key UNIQUE`, `request_hash`, and `response` (`V4__execution_collaboration.sql`), recovery checks `tool_calls` (and sandbox `git diff` / `head_commit_sha`) **before** re-executing any operation:
+  - Already recorded with matching `request_hash` → return stored `response` (skip re-execution).
+  - Same key, different `request_hash` → reject `409 DUPLICATE`.
+  - Unknown outcome (crash mid-command) → verify sandbox state/commit or mark step unverified and re-run only idempotent checks / ask user (`needs_input`).
+- **Worker fencing:** Every checkpoint write and `ActivityLog.append` verifies active `(jobId, fence)` (`C6-04`) so a stale/zombie worker cannot overwrite a newer checkpoint.
+
 ---
 
 ## 10. User-Facing Output Format
@@ -1407,6 +1707,20 @@ Approval queues the run automatically; `/execute` is used to retry or after a re
 | GET/PUT `/settings` | Workspace settings | Owner | settings object | schema | 409 |
 | GET `/audit-logs` | Audit | Owner | filters → `{items}` | — | — |
 | GET `/health/live`, `/health/ready` | Probes | Public | → status | — | 503 |
+
+#### BYOK, Free Trial & Execution Memory `[PROPOSED]`
+
+| Method and path | Purpose | Auth | Request → Response | Validation | Errors |
+|---|---|---|---|---|---|
+| GET `/llm/providers` | Supported providers & models | Member | → `{items}` (capabilities, context window) | — | — |
+| GET/POST `/llm/credentials` | List hints (`...9a4F` only) / store BYOK key | Owner | `{provider,label,apiKey}` → metadata only | encrypted at rest; never echo key | 409, 422 |
+| POST `/llm/credentials/{id}/validate` | Test BYOK key with minimal call | Owner | → `{valid,checkedAt}` | no key in logs | 401, 502 |
+| DELETE `/llm/credentials/{id}` | Revoke BYOK key | Owner | → 204; stops runs using it cleanly | confirmation | 409 |
+| GET/PUT `/llm/config` | Workspace provider/model & mode preference | Owner | `{purpose,credentialId?,provider,model,modePreference}` | credential active & owned by ws | 404, 422 |
+| GET `/free-trial/status` | Trial quota & remaining usage (404/disabled if flag off) | Member | → `{enabled,status,remainingMicro,rpmLeft,rpdLeft}` | only mounted when flag enabled | 404 |
+| POST `/internal/checkpoints` | Save verified `run_checkpoint` (Python → Java) | `runToken` | checkpoint payload + `jobId`/`fence` → `{checkpointId,seq}` | no secrets/tokens in body | 400, 409 |
+| GET `/internal/checkpoints/latest` | Fetch latest verified checkpoint for resume/failover | `runToken` | → `run_checkpoint` | matches token's `runId` | 404 |
+| POST `/internal/llm/failover` | Request compatible next provider after failure | `runToken` | `{fromProvider,fromModel,errorCategory,httpStatus}` → resolved config or pause | never switches BYOK → SynForge | 409, 422, 503 |
 
 ### 11.3 Real-time events
 
@@ -1628,11 +1942,12 @@ Workers heartbeat to extend the lease. A reaper requeues expired leases. Writes 
 | 409 | `INVALID_STATE`, `VERSION_CONFLICT`, `STALE_APPROVAL`, `DUPLICATE` |
 | 422 | `CONTRACT_NOT_APPROVED`, `BUDGET_EXCEEDED`, `REPO_NOT_GRANTED` |
 | 429 | `RATE_LIMITED` |
-| 502/503 | `GITHUB_UNAVAILABLE`, `LLM_UNAVAILABLE`, `RUNNER_UNAVAILABLE` |
+| 502/503 | `GITHUB_UNAVAILABLE`, `LLM_UNAVAILABLE`, `RUNNER_UNAVAILABLE`, `BYOK_PROVIDER_UNAVAILABLE`, `FREE_TRIAL_UNAVAILABLE` |
+| 401/409/422/429 (LLM modes `[PROPOSED]`) | `BYOK_KEY_INVALID` (422), `BYOK_KEY_REQUIRED` (422), `BYOK_RATE_LIMITED` (429), `FREE_TRIAL_DISABLED` (403/404), `FREE_TRIAL_QUOTA_EXCEEDED` (422), `FREE_TRIAL_RATE_LIMITED` (429), `NO_COMPATIBLE_PROVIDER` (503), `CHECKPOINT_STALE` (409) |
 
 ### 14.5 Logging and monitoring
 
-Structured JSON logs with `requestId`, `workspaceId`, `taskId`, `runId`; secrets and file contents excluded. Metrics: request latency and errors, queue depth and age, run duration and outcome, LLM latency/tokens/cost, sandbox start failures, SSE connections, webhook lag. Traces with OpenTelemetry `[PD]`. Alerts: dead jobs, stuck runs, cost spike, sandbox policy violation, webhook signature failures.
+Structured JSON logs with `requestId`, `workspaceId`, `taskId`, `runId`, `executionMode`, `provider`, `model`, `fundingSource`; secrets, API keys, and file contents excluded. Metrics: request latency and errors, queue depth and age, run duration and outcome, LLM latency/tokens/cost (segmented by `byok` vs `free_trial`), provider failover count & reason codes, checkpoint save/resume count & latency, Free Trial budget burn rate, sandbox start failures, SSE connections, webhook lag. Traces with OpenTelemetry `[PD]`. Alerts: dead jobs, stuck runs, cost spike, Free Trial daily cap ≥80%/100%, repeated BYOK/Free Trial auth failures, sandbox policy violation, webhook signature failures.
 
 ### 14.6 Gotchas (read before coding)
 
@@ -1865,7 +2180,8 @@ MVP exposes only Owner.
 | Sessions | HttpOnly, Secure, SameSite=Lax cookie; hashed server-side; rotation; revocation |
 | API | DTO validation, body size limits, CSRF, strict CORS, CSP and security headers |
 | Isolation | Workspace filter on every query, cache key, event channel and storage key; cross-tenant tests |
-| Secrets | Secret manager in production; none in code, logs, prompts or sandbox; rotation runbook |
+| Secrets | Secret manager in production; none in code, logs, prompts, checkpoints, or sandbox; rotation runbook |
+| BYOK & Free Trial key isolation `[PROPOSED]` | Envelope encryption (AES-GCM DEK + KMS/Vault KEK) for `llm_provider_credentials`; `key_hint` (last 4 chars) only in API/UI; separate secret refs for SynForge Free Trial keys; strict workspace scoping; Python holds decrypted key in memory only for the active call and never writes it to LangGraph checkpoints or logs; Runner receives zero LLM keys; log redaction filters `sk-*`, `AIza*`, `Bearer *` |
 | GitHub tokens | Not persisted; private key in secret manager |
 | Sandbox | Non-root, read-only base, dropped capabilities, CPU/memory/disk/PID limits, deny-all egress except proxy, destroyed after use |
 | Prompt injection | Untrusted-data framing, tool allow-lists, deterministic policy, no secrets in context |
@@ -2125,7 +2441,7 @@ flowchart TB
   WK --> RN
 ```
 
-Hosting provider is `[TBD]`. Runners scale on queue depth and must never mount the Docker socket into sandboxes.
+Hosting provider is `[TBD]`. Runners scale on queue depth and must never mount the Docker socket into sandboxes. For the initial ~200–300 registered users, a single HA PostgreSQL instance (separate `public` and `langgraph` schemas with least-privilege DB roles `synforge` and `synforge_agents`), one Redis instance, two small API/worker replicas, and one FastAPI `/agents` service are sufficient without Kubernetes. Free Trial is controlled by `SYNFORGE_FREE_TRIAL_ENABLED` (default `false` until budget caps and provider terms are reviewed).
 
 | Topic | Plan |
 |---|---|
@@ -2233,6 +2549,11 @@ Visit → sample Passport → sign up → skip one question → connect test rep
 | Incomplete or unverifiable work | Missing or failed checks | Fix rounds | Passport shows Not verified with reason; approval requires acknowledgement |
 | Project cannot build | Analysis | User edits commands | Health `limited`; related criteria Not verified |
 | Budget exhausted | Reservation fails | None automatic | Pause and ask owner |
+| BYOK key invalid / revoked `[PROPOSED]` | `401`/`403` from provider | No retry, no failover | Mark credential `invalid`; pause run (`BYOK_KEY_INVALID`); **never** switch to SynForge keys |
+| BYOK provider outage / `429` `[PROPOSED]` | Timeout, `5xx`, `429` | Backoff per `Retry-After` | Only fail over if user configured a backup BYOK provider; else pause (`BYOK_PROVIDER_UNAVAILABLE`) |
+| Free Trial provider outage / `429` `[PROPOSED]` | Timeout, `5xx`, `429` | Respect `Retry-After` + cooldown | Rotate to next healthy ToS-reviewed provider via `run_checkpoints` + `llm_provider_transitions`; pause if pool exhausted |
+| Crash/timeout mid-tool-call `[PROPOSED]` | Lease expiry / socket timeout | Check `tool_calls` + sandbox state first | Return stored response if executed; never blindly replay mutating calls |
+| Free Trial disabled/removed `[PROPOSED]` | `SYNFORGE_FREE_TRIAL_ENABLED=false` | Not applicable | Free Trial endpoints/jobs off; BYOK continues 100% unaffected |
 
 **Rollback:** nothing reaches the default branch without a human merge, so discarding the task branch undoes unmerged work. After merge, SynForge links to GitHub's revert; automatic revert is `[F]`.
 
@@ -2270,6 +2591,74 @@ Push, installation and background behaviour depend on platform and browser suppo
 5. Every query is workspace-scoped; every new endpoint gets a cross-tenant test.
 6. Treat `[PD]` as the working choice once accepted; ask before resolving `[TBD]`.
 7. Run the verification commands and show the output; log the work in `docs/devlog/<name>.md`.
+
+---
+
+## 24. Code-Level Audit, Execution Memory Audit & Implementation Roadmap
+
+> **Verified:** 2026-12-28 against local branch `shivam` (`9b81e70`) and fetched `origin/dev` (`2b0595a`).
+
+### 24.1 Architecture Audit Status
+
+| Component | Status | Code-Level Evidence |
+|---|---|---|
+| Spring Boot app shell & health probes | **FULLY IMPLEMENTED** | `SynForgeApplication.java` (`api`/`worker` profiles), `HealthController.java`, `HealthService.java` (Postgres `SELECT 1` + Redis `PING`), `SecurityConfig.java` (fail-closed except health), `server/pom.xml` (Spring Boot 3.5.16, Java 21, JPA, Flyway, Redis, Resilience4j 2.4.0, AWS S3 SDK 2.30.0) |
+| PostgreSQL baseline schema (`V1`–`V6`) | **FULLY IMPLEMENTED** | `V1`–`V5` (48 tables on `shivam`), + `V6__work_contracts_risks.sql` (`origin/dev`), `jobs.workspace_id` (`D-10`), `internal_idempotency_keys`, `tool_calls.request_hash`/`response`, immutability triggers, `FlywayBaselineIT.java` |
+| Backend port contracts & fakes (`C6`/`C7`) | **PARTIALLY IMPLEMENTED** *(contracts/fakes on `origin/dev`)* | `common/port/*.java` (22 files), `common/port/fake/platform/*.java` (14 in-memory fakes), abstract `*ContractTest.java`. Real platform implementations do **not** exist yet |
+| Java domain/runtime services (`task`, `contract`, `orchestration`, `agentclient`, `tools`, `sandbox`, `evidence`, `usage`, `events`, `jobs`, `audit`, `security`) | **NOT IMPLEMENTED** | All ~55 Java files under these packages are 0-byte placeholders |
+| Python agent runtime (`agents/`) | **PARTIALLY IMPLEMENTED** *(scaffold only)* | `agents/app/main.py` is 3 lines (`app = FastAPI(...)`, zero routes); `requirements.txt` has `langchain>=1.3`, `langgraph>=1.2` (no checkpointer or provider SDKs); `graphs/`, `llm/`, `roles/`, `tools/` contain only `.gitkeep` |
+| Internal contract (`C10`) & OpenAPI (`C1`) | **PARTIALLY IMPLEMENTED** *(specs only)* | `contracts/internal.yaml` (8 routes, proposed), `origin/dev:contracts/openapi.yaml` (no BYOK/Free Trial endpoints yet), event & LLM JSON schemas |
+| Runner service (`runner/`) | **PARTIALLY IMPLEMENTED** *(scaffold on `origin/dev`)* | `RunnerApplication.java`, `SandboxRuntime.java` (`runsc` enforced outside `local`), `images/{java,node,python}/Dockerfile`; `ExecService`, `OutputLimiter`, `SandboxController` are 0-byte placeholders |
+| Redis usage | **PARTIALLY IMPLEMENTED** *(health ping only)* | `HealthService.isRedisUp()` calls `PING`; zero pub/sub, rate limit, or concurrency-counter code exists |
+| Common LLM Gateway & provider adapters | **NOT IMPLEMENTED** | `agents/llm/` is empty; no Anthropic/OpenAI/Gemini SDKs or adapter classes exist |
+| BYOK module (`byok/`) | **NOT IMPLEMENTED** | No `llm_provider_credentials`, `workspace_llm_configs`, encryption, or key API endpoints exist |
+| Free Trial module (`freetrial/`) | **NOT IMPLEMENTED** | No `free_trial_*` tables, feature flag, routing, rotation, or quota enforcement exist |
+| Provider failover & continuity | **NOT IMPLEMENTED** | No `llm_provider_transitions`, error normalization, or `/internal/llm/failover` endpoint exists |
+| Web client (`apps/web/`) | **PARTIALLY IMPLEMENTED** *(scaffold on `origin/dev`)* | Vite/React/TS scaffold, MSW mocks, UI primitives; no BYOK/Free Trial/settings screens exist |
+
+### 24.2 Execution Memory Audit (Dedicated Report)
+
+**Overall Status: `DOCUMENTED BUT NOT IMPLEMENTED`** (SQL tables and contract specs exist; **zero** runtime persistence, checkpointing, recovery, or cross-provider resume code exists).
+
+| Area | Status | Evidence | Missing Capabilities |
+|---|---|---|---|
+| **Java Backend** | **PARTIALLY IMPLEMENTED** *(SQL/contracts only; runtime `NOT IMPLEMENTED`)* | `V4` defines `task_runs` (`checkpoint jsonb`, `stage`, `head_commit_sha`, `last_seq`), `run_steps`, `tool_calls` (`idempotency_key`, `request_hash`, `response`), `activity_events`. `V5` defines `jobs` (`fence`, `locked_by`, `lease_expires_at`, `attempts`). `origin/dev:common/port/JobQueue.java` & `FakeJobQueue.java` model fences in memory. All runtime classes (`Orchestrator`, `RunJobHandler`, `JobWorker`, `LeaseReaper`, `TaskStateMachine`, `ToolGateway`, `AgentServiceClient`) are **0 bytes**. | Durable `run_checkpoints` table & service; worker `(jobId, fence)` checks on `ActivityLog`/`TaskTransitions` (`C6-04`); actual `JobWorker`/`LeaseReaper`; recovery logic that inspects `tool_calls` & sandbox diff before retrying; provider-independent context snapshot. |
+| **Python Agent Runtime** | **NOT IMPLEMENTED** | `agents/app/main.py` has 3 lines (no endpoints). `agents/requirements.txt` lacks `langgraph-checkpoint-postgres` and any Postgres driver. `CHECKPOINT_DATABASE_URL` in `agents/.env.example` is unused. `contracts/internal.yaml` specifies `thread_id = runId`, `/runs/{runId}/start`, `/runs/{runId}/resume`, and `appliedGuidanceIds`, with no implementation. | LangGraph `StateGraph`; `langgraph-checkpoint-postgres` wired to `langgraph` schema; `thread_id`/`checkpoint_id` persistence; `interrupt`/resume; secret stripping before checkpoint save; rebuilding context from Java `run_checkpoints` on failover. |
+| **Database & Redis** | **PARTIALLY IMPLEMENTED** *(Postgres baseline tables exist; Redis unused)* | `task_runs.checkpoint jsonb`, `run_steps`, `tool_calls`, `activity_events`, `commits`, `artifacts`, `check_results`, `jobs`, `internal_idempotency_keys` exist in `V4`/`V5`. No `langgraph` schema or `synforge_agents` role exists (`K0-05` pending). No `run_checkpoints` or `llm_provider_transitions` tables exist. Redis is only `PING`-checked in `HealthService.java`. | `V7` (`run_checkpoints`, `llm_provider_transitions`, `task_runs` execution-mode columns); `K0-05` `langgraph` schema & least-privilege `synforge_agents` user; retention/cleanup policy for old checkpoints. |
+
+**End-to-End Execution Lifecycle Readiness:**
+1. Start execution → **NOT IMPLEMENTED**
+2. Save execution progress → **NOT IMPLEMENTED**
+3. Recover after interruption → **NOT IMPLEMENTED**
+4. Resume from last verified checkpoint → **NOT IMPLEMENTED**
+5. Continue using another LLM provider → **NOT IMPLEMENTED**
+6. Avoid repeating completed operations → **PARTIALLY IMPLEMENTED** *(DB columns `tool_calls.idempotency_key`/`request_hash`/`response` and `internal_idempotency_keys` exist; runtime check does not)*
+7. Maintain Java ↔ Python state consistency → **NOT IMPLEMENTED**
+
+### 24.3 Phased Implementation Roadmap `[PROPOSED]`
+
+| Phase | Objective | Key Components & Owners | Dependencies | Testing & Completion Criteria |
+|---|---|---|---|---|
+| **A — Execution Memory Foundation** | Build durable state, checkpointing, and idempotent recovery before relying on failover | **Kush:** `V7` (`run_checkpoints`, `llm_provider_transitions`, `task_runs`/`usage_records` cols), `K0-05` (`langgraph` schema + `synforge_agents`), `JobQueue`/`ActivityLog`/`TaskTransitions` with `fence`. **Piyush:** `agents/graphs/` + `langgraph-checkpoint-postgres`, `/internal/checkpoints`, `tool_calls` replay check. | `contracts-v1` merged | Kill Python worker mid-run & restart → resumes from last verified checkpoint with zero duplicate mutating tool calls; stale worker `fence` rejected; no tokens in checkpoints. |
+| **B — Common LLM Gateway & BYOK (Primary)** | Ship primary production mode independently of Free Trial | **Piyush:** `agents/llm/` Common Gateway + adapters (`fake`, Anthropic, OpenAI, Gemini) + error taxonomy + schema repair. **Kush:** `ai.synforge.byok` (envelope encryption, CRUD, validate, `ExecutionModeSelector`), OpenAPI `/llm/*`, `usage_records` attribution. **Ayush:** BYOK settings UI (`apps/web/src/features/settings/`). | Phase A (for checkpointed failover) | Invalid BYOK key marks `invalid` & pauses (`BYOK_KEY_INVALID`); plaintext key never appears in API responses, logs, checkpoints, or Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end. |
+| **C — Isolated Free Trial Module** | Add optional SynForge-funded mode without touching BYOK | **Kush:** `V8__free_trial.sql`, `ai.synforge.freetrial` (`@ConditionalOnProperty`), Redis RPM/RPD/concurrency counters, `Resilience4j` health view, ToS-compliant rotation, `/free-trial/status`. **Piyush:** optional `agents/free_trial/` metadata hook (zero duplicate runtime). **Ayush:** optional `features/free-trial/` UI. | Phase B Common Gateway + `D-06` + provider ToS review | Deleting/disabling `freetrial` leaves BYOK 100% green; `429`/timeout rotates cleanly using `run_checkpoints`; Free Trial stops at daily/user cap; BYOK **never** falls back to Free Trial. |
+| **D — Failover E2E & Hardening** | Verify cross-provider continuity & cost controls at ~200–300 user scale | **All:** Chaos tests (kill Provider A mid-task after steps 1–3, switch to Provider B), Redis-down fail-closed test, secret-redaction audit, cost reconciliation. | Phases A–C | Provider A → B failover completes steps 4–6 without restarting 1–3; `llm_provider_transitions` records switch; zero false `"Proven"` on Passport; security scan green. |
+
+### 24.4 Key Risks & Dependencies
+- **Silent cost leak (`HIGH`):** Any bug allowing `byok` → `free_trial` fallback would expose SynForge funds. *Mitigation:* immutable `task_runs.execution_mode`, unit/integration tests asserting `freetrial` bean is uncalled on `byok` runs, and feature flag off by default.
+- **Cross-provider context incompatibility (`MEDIUM`):** Anthropic/OpenAI/Gemini differ in tool-call IDs, reasoning blocks, and context limits. *Mitigation:* never forward raw provider-specific blobs across providers; rebuild context from provider-independent `run_checkpoints` + normalized tool results.
+- **Ambiguous tool execution on timeout (`HIGH`):** Replaying `apply_patch` or `run_command` blindly can corrupt code. *Mitigation:* check `tool_calls` (`idempotency_key` + `request_hash`) and sandbox `git diff` before retry; escalate unknown state to `needs_input`.
+- **API-key exposure (`HIGH`):** Keys could leak into logs, LangGraph checkpoints, prompts, or Runner. *Mitigation:* envelope encryption at rest, KMS/Vault KEK in prod, key passed in-memory only, strict redaction filter, DB role isolation (`synforge_agents` cannot read `public`).
+- **Provider Terms of Service (`MEDIUM`):** Aggressive multi-key/account rotation can violate provider ToS. *Mitigation:* require `terms_reviewed_at IS NOT NULL` on `free_trial_providers`, honor `Retry-After` & rate headers, never evade account limits.
+- **Scope creep on Piyush's track (`MEDIUM`):** Adding Execution Memory + Common Gateway on top of `P0`–`P4` increases load. *Mitigation:* build `fake` + one real adapter first, add remaining adapters incrementally behind the same gateway interface.
+
+### 24.5 Unresolved Decisions (`[DECISION NEEDED]`)
+1. **`D-06` (due 2026-12-29):** First real LLM provider & models for default integration and Free Trial, plus provider data-retention/training terms.
+2. **Free Trial budget & eligibility:** Exact `FREE_TRIAL_DAILY_BUDGET_MICRO`, `FREE_TRIAL_PER_USER_BUDGET_MICRO`, `expires_at`, and abuse-prevention rules (e.g., verified email/GitHub account required before trial).
+3. **BYOK key-encryption backend (`BYOK_KEK_PROVIDER`):** Which KMS/Vault provider will manage master KEKs in staging/production (coupled to hosting choice `D-15`).
+4. **BYOK backup-provider UX:** Whether users may configure a secondary *user-owned* BYOK backup key for automatic failover, or always pause on their primary provider outage.
+5. **Cross-provider model equivalence matrix:** Which `(provider, model)` pairs are approved as compatible failover targets (minimum context window, tool-calling reliability, structured-output support).
+6. **Checkpoint retention period:** How long `run_checkpoints` and `langgraph` rows are retained before pruning (tied to `D-16`).
 
 ---
 

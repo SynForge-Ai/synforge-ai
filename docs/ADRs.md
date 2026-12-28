@@ -40,6 +40,28 @@
 | `C6-04` | Add `fence` to `ActivityLog` and `TaskTransitions`? | **Yes, add before `contracts-v1`.** Keep existing `TaskTransitions.transition(...)` for API/user calls and add a worker overload taking `(jobId, fence)`; verify `(jobId, fence)` in `ActivityLog.append(...)` in the same transaction. | Piyush & Kush |
 | `C6-05` | Who owns `internal_idempotency_keys`? | **Kush** (same as `idempotency_keys`; `scope` like `run:<runId>` or `svc:<tokenId>`). Added to Kush's row in `SYNFORGE-WORKPLAN FINAL.md` §0. Piyush retains `tool_calls`. | Kush |
 
+## BYOK, Free Trial & Execution Memory ADRs (2026-12-28)
+
+| ID | Decision | Summary |
+|---|---|---|
+| `ADR-LLM-01` | BYOK primary + isolated Free Trial | BYOK (`ai.synforge.byok`) is the primary production mode. Free Trial (`ai.synforge.freetrial`, `V8__free_trial.sql`, optional `features/free-trial/`) is gated by `SYNFORGE_FREE_TRIAL_ENABLED=false` and must be removable without affecting BYOK. |
+| `ADR-LLM-02` | Hard `NO_SILENT_FALLBACK` invariant | `task_runs.execution_mode` (`byok` / `free_trial`) is immutable at run creation. A `byok` run **never** routes into `freetrial/` or uses SynForge-funded keys. |
+| `ADR-LLM-03` | Single shared Gateway & Runtime | Both modes share `agents/llm/` (Common LLM Gateway + `fake`/Anthropic/OpenAI/Gemini adapters) and `agents/graphs/` (LangGraph runtime). Zero duplicated runtime, state manager, or tool execution. |
+| `ADR-LLM-04` | Dual-layer Execution Memory | Audit confirmed Execution Memory is **not implemented yet** (`DOCUMENTED BUT NOT IMPLEMENTED`). Design: Java PostgreSQL `run_checkpoints` (`V7`) is the durable source of truth; Python `langgraph` schema (`synforge_agents` user) holds transient graph state; check `tool_calls` before retrying timed-out calls; never store API keys/tokens in checkpoints. |
+
+### PR #15 (`P0-02`) Additional Confirmations (2026-12-28)
+- `PolicyEngine.Resource`: add nullable `String command` so `run_command` enforces `allowedCommands`.
+- `Q5`: expose a small `InternalIdempotencyStore` port in `common/port/` (implemented by Kush, called by `agentclient/` `/internal/*` handlers).
+- `is_demo`: `BudgetService.reserve` looks up `tasks.is_demo` via `runId` and applies the configured platform demo cap (record usage, don't charge workspace).
+- `ContractGenerate`: keep `JobPayloads` IDs-only — store feedback in `task_messages` and pass nullable `UUID feedbackMessageId`.
+
+### Open Decisions Added (`D-24`–`D-28`)
+- `D-24`: Free Trial budget caps, expiry & anti-abuse eligibility (before Phase C / `K3-05`).
+- `D-25`: BYOK master KEK KMS/Vault backend (linked to `D-15`, before staging).
+- `D-26`: BYOK backup-provider UX (secondary user-owned key vs always pause).
+- `D-27`: Approved cross-provider failover equivalence matrix.
+- `D-28`: Checkpoint retention period for `run_checkpoints` & `langgraph` rows (linked to `D-16`).
+
 ## Action Items Created From M0 Decisions
 - **Kush:** Add `risks` column (`jsonb NOT NULL DEFAULT '[]'`) to `work_contracts` (`D-12`) in a Flyway migration; update `POST /tasks/{id}/approve` to auto-open PR when `pr_enabled=true` (`D-08`) in `contracts/openapi.yaml` (`K0-03`); add explicit `POL_DEFAULT_DENY` fallback rule in `policy.yaml` (`C6-02`); implement real `TaskMessages.answer`, `ApprovalRequests.status`, and `(jobId, fence)` checks (`C6-01`, `C6-04`).
 - **Piyush:** Plan 3 sandbox base images (`Node.js`, `Java/Maven`, `Python`) plus static Docker/SQL checks for Phase 1 (`D-05`); keep `LLM_PROVIDER=fake` until `D-06` is decided; separate human-readable exclusion text from explicit path globs in `C3` (`C6-03`); include `C6-01` & `C6-04` in `common/port/` + `*PortContractTest`.
