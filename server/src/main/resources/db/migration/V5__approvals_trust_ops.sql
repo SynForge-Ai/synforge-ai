@@ -181,6 +181,19 @@ CREATE TABLE idempotency_keys (
   PRIMARY KEY (user_id, key)
 );
 
+-- Service-to-service idempotency for Python -> Java internal calls (C10: budget reserve/settle, events).
+-- Kept separate from user-scoped idempotency_keys so user_id remains NOT NULL REFERENCES users.
+-- scope identifies the caller/run (e.g. 'run:<runId>' or 'svc:<tokenId>' for D-18 drafts/briefings).
+CREATE TABLE internal_idempotency_keys (
+  scope text NOT NULL,
+  key text NOT NULL,
+  request_hash text NOT NULL,
+  response jsonb,
+  status_code int,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (scope, key)
+);
+
 CREATE TABLE audit_logs (
   id bigserial PRIMARY KEY,
   workspace_id uuid,

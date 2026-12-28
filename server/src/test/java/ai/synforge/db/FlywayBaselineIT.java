@@ -46,7 +46,7 @@ class FlywayBaselineIT {
             // Approvals, trust, delivery, ops (V5)
             "approvals", "review_comments", "pull_requests", "trust_passports", "passport_items", "evidence_links",
             "notifications", "notification_preferences", "push_subscriptions", "usage_records", "spending_limits",
-            "jobs", "outbox_events", "idempotency_keys", "audit_logs");
+            "jobs", "outbox_events", "idempotency_keys", "internal_idempotency_keys", "audit_logs");
 
     @BeforeAll
     static void migrate() {
@@ -184,6 +184,14 @@ class FlywayBaselineIT {
                         + "VALUES ('" + UUID.randomUUID() + "', '" + ws + "', 'task_run', '{}', 'queued', 2, 'run:1')");
                 assertSqlFails(conn, "INSERT INTO jobs (id, workspace_id, type, payload, status, max_attempts, dedupe_key) "
                         + "VALUES ('" + UUID.randomUUID() + "', '" + ws + "', 'task_run', '{}', 'queued', 2, 'run:1')");
+
+                // Internal idempotency keys unique per (scope, key), allowed across distinct scopes
+                exec(conn, "INSERT INTO internal_idempotency_keys (scope, key, request_hash, status_code) "
+                        + "VALUES ('run:" + run1 + "', 'k-1', 'hash-a', 200)");
+                exec(conn, "INSERT INTO internal_idempotency_keys (scope, key, request_hash, status_code) "
+                        + "VALUES ('svc:tok-1', 'k-1', 'hash-a', 200)");
+                assertSqlFails(conn, "INSERT INTO internal_idempotency_keys (scope, key, request_hash, status_code) "
+                        + "VALUES ('run:" + run1 + "', 'k-1', 'hash-b', 200)");
             } finally {
                 conn.rollback();
             }

@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / K0-02 (add `internal_idempotency_keys` for C10)
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `server/src/main/resources/db/migration/V5__approvals_trust_ops.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `docs/devlog/kush.md`
+- **Work completed:** Added `internal_idempotency_keys (scope, key, request_hash, response, status_code, created_at, PRIMARY KEY (scope, key))` to `V5__approvals_trust_ops.sql` in response to Piyush's C10 PR question (`idempotency_keys.user_id` stays `NOT NULL REFERENCES users` for user-scoped REST calls; internal Python->Java budget and event calls key by `scope` such as `run:<runId>` or `svc:<tokenId>`). Extended `FlywayBaselineIT` to expect 48 tables and verify `(scope, key)` uniqueness across same/distinct scopes.
+- **Tests performed:** `.\mvnw.cmd -B -ntp test` passed (`Tests run: 10, Failures: 0, Errors: 0, Skipped: 0`); `.\mvnw.cmd -B -ntp failsafe:integration-test failsafe:verify` passed against Testcontainers `postgres:17` (`17.12`, 5 migrations applied in 0.139 s and validated, `FlywayBaselineIT`: `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0` covering 48 tables including `internal_idempotency_keys` `(scope, key)` uniqueness).
+- **Issues:** None. `db/migration/**` requires Shivam's review (and note this table as an addition to Architecture section 6.5 before `contracts-v1`).
+- **Next steps:** Commit and push to `kush-branch`, update K0-02 PR description, reply to Piyush's PR, then start K0-03.
+- **Hours spent / remaining estimate:** 0.1 / 0
+
+## 2026-12-28
 - **Phase / task:** M0 / K0-02
 - **Status:** READY FOR INTEGRATION
 - **Files changed:** `server/src/main/resources/db/migration/V1__identity.sql`, `V2__projects.sql`, `V3__employees_tasks_contracts.sql`, `V4__execution_collaboration.sql`, `V5__approvals_trust_ops.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `docs/devlog/kush.md`
