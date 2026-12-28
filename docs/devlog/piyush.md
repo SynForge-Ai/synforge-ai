@@ -6,7 +6,7 @@
 - **Tests performed:** `docker build agents`: OK. Container run with a read-only root file system and no capabilities: healthy, `/openapi.json` returns 200, stops cleanly. Planted `.env`, `.key` and `.pem` files, also in subfolders: not in the image. `cd agents && pytest -q`: 58 passed.
 - **Issues:** `contracts/internal.yaml` has no health endpoint for this service, so the health check only tests that the port is open. `requirements.txt` has version ranges and includes `pytest`, so builds are not fully repeatable and the image contains the test tools.
 - **Next steps:** Kush adds the `agents` service to `infra/docker-compose.yml` (K0-05). Then P1-01 once `contracts-v1` is tagged.
-- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+- **Hours spent / remaining estimate:** 0.3 / 0 (estimated from commit times)
 
 ## 2026-12-28
 - **Phase / task:** M0 / P0-02 follow-up from the PR 15 review (command check, internal idempotency)
@@ -16,7 +16,7 @@
 - **Tests performed:** `cd server && ./mvnw test`: 130 run, 0 failures.
 - **Issues:** Shivam to confirm that a command outside `allowedCommands` is denied, with the proposed rule ID `POL_COMMAND_NOT_ALLOWED`. `openapi.yaml` also has the grant constraints `allowPaths` and `denyPaths`, but no policy rule covers them, and the fake ignores them.
 - **Next steps:** Shivam reviews PR 20; Kush builds the real port. Then P1-01 once `contracts-v1` is tagged.
-- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+- **Hours spent / remaining estimate:** 0.2 / 0 (estimated from commit times)
 
 ## 2026-12-28
 - **Phase / task:** M0 / P0-01 and P0-02 changes from Shivam's C6 review (C6-03, C6-04)
@@ -26,7 +26,7 @@
 - **Tests performed:** `cd server && ./mvnw test`: 113 run, 0 failures. `cd agents && pytest -q`: 58 passed. `openapi-spec-validator` on `contracts/internal.yaml` and `contracts/openapi.yaml`: OK.
 - **Issues:** The name `excludedPaths` is proposed. Kush needs to store it, include it in `content_hash` and add it to `contracts/openapi.yaml`, so the user sees what is enforced. An exclusion without a path glob is not enforced by code.
 - **Next steps:** Shivam reviews; then P1-01 once `contracts-v1` is tagged.
-- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+- **Hours spent / remaining estimate:** 0.2 / 0 (estimated from commit times)
 
 ## 2026-12-28
 - **Phase / task:** M0 / P0-03 runner scaffold and sandbox images
@@ -36,7 +36,7 @@
 - **Tests performed:** `cd runner && ./mvnw verify`: 7 run, 0 failures. `./mvnw spring-boot:run`: `/health` returns UP. `runner/images/test.sh`: node, java and python OK without network, capabilities or a writable root.
 - **Issues:** The Reference gives no health path or image versions, so both are proposed. The runner listens on 127.0.0.1 only until callers are authenticated (D-15). P1-01 must mount `/tmp` with exec, because Maven loads native libraries from it.
 - **Next steps:** Shivam reviews; Kush adds the `runner` CI job (K0-05). Then Phase 1 once `contracts-v1` is tagged.
-- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+- **Hours spent / remaining estimate:** 0.5 / 0 (estimated from commit times)
 
 ## 2026-12-28
 - **Phase / task:** M0 / P0-02 platform ports, fakes and contract tests
@@ -46,7 +46,7 @@
 - **Tests performed:** `cd server && ./mvnw test` (Java 21): 102 run, 0 failures. `FlywayBaselineIT` not run (needs Docker).
 - **Issues:** Not in the port table, needed by C10: `ApprovalRequests.status` and `TaskMessages.answer`. Policy has no rule ID for "no matching allow means deny" (proposed `POL_DEFAULT_DENY`). Contract exclusions can be prose, but the policy matches paths (the fake reads them as globs). No owner is listed for `internal_idempotency_keys`. `ActivityLog` and `TaskTransitions` take no `fence`, as in the port table. `TaskState` is part of C8 (Kush).
 - **Next steps:** Shivam reviews; Kush adds the platform job payloads and extends the contract tests; then P0-03.
-- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+- **Hours spent / remaining estimate:** 0.5 / 0 (estimated from commit times)
 
 ## 2026-12-28
 - **Phase / task:** M0 / P0-01 contract schemas (gaps closed before the freeze)
@@ -56,7 +56,7 @@
 - **Tests performed:** `cd agents && pytest -q`: 47 passed; `openapi-spec-validator` on `contracts/internal.yaml` and `contracts/openapi.yaml`: OK.
 - **Issues:** Field names the Reference does not give are proposed. The new Passport fields are required, so Kush's `contracts/fixtures/api/passport.json` no longer matches the schema and needs updating.
 - **Next steps:** Shivam reviews; Kush updates the Passport sample; then P0-02.
-- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+- **Hours spent / remaining estimate:** 1.0 / 0 (estimated from commit times)
 
 ## 2026-12-28
 - **Phase / task:** M0 / P0-04 agent service scaffold
