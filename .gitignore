@@ -1,0 +1,46 @@
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+secrets/
+
+# Java / Maven
+target/
+*.class
+*.jar
+!server/.mvn/wrapper/maven-wrapper.jar
+!runner/.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+
+# Node / Web
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Tests / E2E
+coverage/
+playwright-report/
+test-results/
+
+# Logs
+*.log
+
+# IDEs and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
