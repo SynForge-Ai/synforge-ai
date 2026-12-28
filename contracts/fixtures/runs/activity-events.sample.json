@@ -1,0 +1,206 @@
+[
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 1,
+    "type": "stage.changed",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "status": "active"
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 2,
+    "type": "step.summary",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "stepSeq": 3,
+      "summary": "Added server-side validation",
+      "status": "completed"
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 3,
+    "type": "file.changed",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "path": "src/main/java/example/UserService.java",
+      "additions": 12,
+      "deletions": 2
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 4,
+    "type": "command.started",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "toolCallId": "tool-001",
+      "command": "mvn test"
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 5,
+    "type": "command.output",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "toolCallId": "tool-001",
+      "output": "Tests run: 38, Failures: 0\n",
+      "truncated": false
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 6,
+    "type": "check.completed",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "kind": "test",
+      "status": "passed",
+      "count": 38
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 7,
+    "type": "handoff.created",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "handoffId": "handoff-001",
+      "fromRole": "qa",
+      "toRole": "software_engineer",
+      "round": 1
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 8,
+    "type": "finding.raised",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "findingId": "finding-001",
+      "severity": "high",
+      "description": "Invalid email input is accepted",
+      "location": "src/main/java/example/UserService.java:42"
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 9,
+    "type": "permission.requested",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "approvalId": "approval-001",
+      "capability": "network.packages"
+    }
+  },
+  {
+    "v": 1,
+    "runId": "run-001",
+    "seq": 10,
+    "type": "budget.warning",
+    "stage": "test",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "scope": "run",
+      "spentMicro": 1800000,
+      "limitMicro": 2000000,
+      "approvalId": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 11,
+    "type": "task.state_changed",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "taskId": "task-001",
+      "fromState": "running",
+      "toState": "ready_for_review",
+      "reason": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 12,
+    "type": "contract.ready",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "taskId": "task-001",
+      "contractId": "contract-001",
+      "version": 2
+    }
+  },
+  {
+    "v": 1,
+    "seq": 13,
+    "type": "passport.issued",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "taskId": "task-001",
+      "passportId": "passport-001",
+      "version": 1
+    }
+  },
+  {
+    "v": 1,
+    "seq": 14,
+    "type": "review.decided",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "taskId": "task-001",
+      "approvalId": "approval-002",
+      "decision": "approved"
+    }
+  },
+  {
+    "v": 1,
+    "seq": 15,
+    "type": "notification.created",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "notificationId": "notification-001",
+      "userId": "user-001"
+    }
+  },
+  {
+    "v": 1,
+    "seq": 16,
+    "type": "employee.status_changed",
+    "employeeId": "employee-001",
+    "at": "2026-12-27T10:00:00Z",
+    "payload": {
+      "status": "busy"
+    }
+  }
+]

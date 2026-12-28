@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-01 contract schemas (gaps closed before the freeze)
+- **Status:** IN REVIEW (needs Shivam's approval)
+- **Files changed:** `contracts/events/activity.schema.json`; `contracts/llm/{passport,role-definition,final-report,handoff}.schema.json`; `contracts/fixtures/runs/{passport,role-definition,activity-events}.sample.json`; `agents/tests/test_contract_schemas.py`; `docs/devlog/piyush.md`
+- **Work completed:** Typed the payload of all 16 activity events and added a sample of each. Added the missing Reference 19.E contents to the Trust Passport. Added `demoTask` to role definitions. Made `testName` optional in the final report. Limited hand-off finding severity to the five database values and added optional `notes`.
+- **Tests performed:** `cd agents && pytest -q`: 47 passed; `openapi-spec-validator` on `contracts/internal.yaml` and `contracts/openapi.yaml`: OK.
+- **Issues:** Field names the Reference does not give are proposed. The new Passport fields are required, so Kush's `contracts/fixtures/api/passport.json` no longer matches the schema and needs updating.
+- **Next steps:** Shivam reviews; Kush updates the Passport sample; then P0-02.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-04 agent service scaffold
 - **Status:** IN REVIEW (C10 proposed, needs Shivam's approval)
 - **Files changed:** `agents/.env.example`, `agents/requirements.txt`, `agents/app/__init__.py`, `agents/app/main.py`, `agents/tests/test_main.py`, `agents/tests/test_internal_contract.py`, `agents/pytest.ini`, `contracts/internal.yaml`, `docs/devlog/piyush.md`

@@ -12,6 +12,11 @@
       "type": "string",
       "minLength": 1
     },
+    "request": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Original request. Untrusted."
+    },
     "contract": {
       "type": "object",
       "properties": {
@@ -22,11 +27,22 @@
         "hash": {
           "type": "string",
           "pattern": "^sha256:[a-fA-F0-9]{64}$"
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "User who approved this contract version"
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "required": [
         "version",
-        "hash"
+        "hash",
+        "approvedBy",
+        "approvedAt"
       ],
       "additionalProperties": false
     },
@@ -64,6 +80,165 @@
           "roleVersion"
         ],
         "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the agents reported. A claim, not evidence."
+    },
+    "filesChanged": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deletions": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "path",
+          "additions",
+          "deletions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "sha",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pullRequest": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "number",
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "description": "Every platform check, including those that did not run.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "build",
+              "test",
+              "lint",
+              "secret_scan",
+              "dependency_audit",
+              "static_analysis",
+              "agent_review"
+            ]
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "error",
+              "not_run"
+            ]
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "commitSha": {
+            "type": "string",
+            "minLength": 1
+          },
+          "artifactId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "notRunReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "command",
+          "commitSha",
+          "artifactId",
+          "notRunReason"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "status": {
+              "const": "not_run"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        "then": {
+          "required": [
+            "notRunReason"
+          ],
+          "properties": {
+            "notRunReason": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "items": {
@@ -166,6 +341,84 @@
         "additionalProperties": false
       }
     },
+    "attention": {
+      "type": "array",
+      "description": "Flags from evidence.yaml. Unverified items are in items.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "flag": {
+            "enum": [
+              "test_deleted_or_skipped",
+              "assertion_loosened",
+              "high_severity_finding_open",
+              "scan_not_run"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "flag",
+          "detail"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "costMicro": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Total cost in micro-USD"
+    },
+    "decision": {
+      "description": "Null until a human decides.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "approvalId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decision": {
+              "enum": [
+                "approved",
+                "changes_requested",
+                "rejected"
+              ]
+            },
+            "decidedBy": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decidedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "comment": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            }
+          },
+          "required": [
+            "approvalId",
+            "decision",
+            "decidedBy",
+            "decidedAt",
+            "comment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "previousHash": {
       "type": [
         "string",
@@ -177,11 +430,21 @@
   "required": [
     "passportVersion",
     "taskId",
+    "request",
     "contract",
     "headSha",
     "participants",
+    "summary",
+    "filesChanged",
+    "commits",
+    "pullRequest",
+    "checks",
     "items",
+    "attention",
+    "costMicro",
+    "decision",
     "previousHash"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "Contents from Reference 19.E. Field names not shown there are proposed."
 }
