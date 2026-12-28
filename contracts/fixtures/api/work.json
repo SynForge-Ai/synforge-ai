@@ -1,0 +1,60 @@
+{
+  "tasks": [
+    {
+      "id": "01940000-0000-7000-8000-000000000040",
+      "projectId": "01940000-0000-7000-8000-000000000030",
+      "title": "Reject invalid emails at registration",
+      "request": "Reject invalid email addresses during registration and add tests.",
+      "isDemo": false,
+      "priority": 0,
+      "state": "ready_for_review",
+      "stateReason": null,
+      "version": 6,
+      "createdAt": "2026-12-27T09:30:00Z",
+      "updatedAt": "2026-12-27T10:02:00Z"
+    }
+  ],
+  "runs": [
+    {
+      "id": "01940000-0000-7000-8000-000000000060",
+      "taskId": "01940000-0000-7000-8000-000000000040",
+      "contractId": "01940000-0000-7000-8000-000000000050",
+      "attempt": 1,
+      "status": "succeeded",
+      "stage": "finalize",
+      "stages": [
+        { "stage": "understand", "status": "completed" },
+        { "stage": "plan", "status": "completed" },
+        { "stage": "code", "status": "completed" },
+        { "stage": "test", "status": "completed" },
+        { "stage": "finalize", "status": "completed" }
+      ],
+      "branch": "synforge/t040-email-validation",
+      "baseCommitSha": "a1b2c3d4e5f6",
+      "headCommitSha": "b2c3d4e5f6a1",
+      "errorCode": null,
+      "costMicro": 420000,
+      "lastSeq": 48,
+      "startedAt": "2026-12-27T09:36:00Z",
+      "endedAt": "2026-12-27T10:01:00Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "01940000-0000-7000-8000-000000000080",
+      "taskId": "01940000-0000-7000-8000-000000000040",
+      "kind": "result",
+      "subject": {
+        "kind": "result",
+        "headSha": "b2c3d4e5f6a1",
+        "passportVersion": 1
+      },
+      "status": "pending",
+      "decidedBy": null,
+      "decidedAt": null,
+      "comment": null,
+      "createdAt": "2026-12-27T10:02:00Z"
+    }
+  ],
+  "nextCursor": null
+}

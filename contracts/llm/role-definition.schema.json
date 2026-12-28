@@ -80,6 +80,31 @@
         "maxRunMinutes"
       ],
       "additionalProperties": false
+    },
+    "demoTask": {
+      "type": "object",
+      "description": "First-Day demo task (P4-05). Field names are proposed.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sampleRepo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Folder name under e2e/sample-repos"
+        }
+      },
+      "required": [
+        "title",
+        "request",
+        "sampleRepo"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -92,7 +117,8 @@
     "tools",
     "promptRef",
     "modelRef",
-    "limits"
+    "limits",
+    "demoTask"
   ],
   "additionalProperties": false
 }

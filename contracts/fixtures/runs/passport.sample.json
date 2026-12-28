@@ -1,9 +1,12 @@
 {
   "passportVersion": 1,
   "taskId": "task-001",
+  "request": "Reject invalid email addresses during registration",
   "contract": {
     "version": 2,
-    "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "approvedBy": "user-001",
+    "approvedAt": "2026-12-27T09:35:00Z"
   },
   "headSha": "a1b2c3d4",
   "participants": [
@@ -16,6 +19,39 @@
       "employee": "employee-002",
       "role": "qa",
       "roleVersion": 1
+    }
+  ],
+  "summary": "Added server-side email validation",
+  "filesChanged": [
+    {
+      "path": "src/main/java/example/UserService.java",
+      "additions": 12,
+      "deletions": 2
+    }
+  ],
+  "commits": [
+    {
+      "sha": "a1b2c3d4",
+      "message": "Validate email on registration"
+    }
+  ],
+  "pullRequest": null,
+  "checks": [
+    {
+      "kind": "test",
+      "status": "passed",
+      "command": "mvn test",
+      "commitSha": "a1b2c3d4",
+      "artifactId": "artifact-001",
+      "notRunReason": null
+    },
+    {
+      "kind": "dependency_audit",
+      "status": "not_run",
+      "command": null,
+      "commitSha": "a1b2c3d4",
+      "artifactId": null,
+      "notRunReason": "No vulnerability feed available"
     }
   ],
   "items": [
@@ -37,5 +73,13 @@
       "reason": "Needs human judgement"
     }
   ],
+  "attention": [
+    {
+      "flag": "scan_not_run",
+      "detail": "dependency_audit did not run"
+    }
+  ],
+  "costMicro": 145000,
+  "decision": null,
   "previousHash": null
 }

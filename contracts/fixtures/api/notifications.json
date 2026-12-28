@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "01940000-0000-7000-8000-000000000100",
+      "type": "result.ready_for_review",
+      "title": "Result ready to review: Reject invalid emails at registration",
+      "link": "/work/01940000-0000-7000-8000-000000000040/review",
+      "readAt": null,
+      "createdAt": "2026-12-27T10:02:00Z"
+    }
+  ],
+  "nextCursor": null,
+  "unreadCount": 1
+}
