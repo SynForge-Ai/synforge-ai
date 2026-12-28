@@ -30,7 +30,17 @@
 | `D-22` | Outdated §3 & §14.2 diagrams | Accepted (Option A) | Updated in `SYNFORGE-TECHNICAL-ARCHITECTURE FINAL.md` to reflect Java Worker calling Python `/agents` (§9.8). | Shivam |
 | `D-23` | Decision notifications | Open (Phase 4 start) | Default: email + in-app alerts for pending approvals and results ready for review (`K4-05`). | Kush |
 
+## Port & Contract Decisions (`P0-02` / `C6` Review — 2026-12-28)
+
+| # | Question | Decision | Follow-up / Owner |
+|---|---|---|---|
+| `C6-01` | Add `TaskMessages.answer` and `ApprovalRequests.status` for run resume? | **Approved.** Workspace/task-scoped, return immutable records (`Optional`/nullable for unanswered `answer`), covered by `*PortContractTest`. | Piyush & Kush |
+| `C6-02` | Use `POL_DEFAULT_DENY` as rule ID when no policy rule matches? | **Approved.** Add `POL_DEFAULT_DENY` as the explicit fallback rule in `policy.yaml` with a unit test. | Kush (`K2-02`) |
+| `C6-03` | How should `PolicyEngine` match plain-word contract exclusions (`"Database schema"`)? | **No fuzzy word matching.** Keep exclusions as human-readable text (UI/LLM context) plus **explicit path globs** (e.g. `**/db/migration/**`, `**/*.sql`) enforced deterministically after path & symlink normalization (§14.6). | Piyush (`C3`) & Kush (`K2-02`) |
+| `C6-04` | Add `fence` to `ActivityLog` and `TaskTransitions`? | **Yes, add before `contracts-v1`.** Keep existing `TaskTransitions.transition(...)` for API/user calls and add a worker overload taking `(jobId, fence)`; verify `(jobId, fence)` in `ActivityLog.append(...)` in the same transaction. | Piyush & Kush |
+| `C6-05` | Who owns `internal_idempotency_keys`? | **Kush** (same as `idempotency_keys`; `scope` like `run:<runId>` or `svc:<tokenId>`). Added to Kush's row in `SYNFORGE-WORKPLAN FINAL.md` §0. Piyush retains `tool_calls`. | Kush |
+
 ## Action Items Created From M0 Decisions
-- **Kush:** Add `risks` column (`jsonb NOT NULL DEFAULT '[]'`) to `work_contracts` (`D-12`) in a Flyway migration and update `POST /tasks/{id}/approve` to auto-open PR when `pr_enabled=true` (`D-08`) in `contracts/openapi.yaml` (`K0-03`).
-- **Piyush:** Plan 3 sandbox base images (`Node.js`, `Java/Maven`, `Python`) plus static Docker/SQL checks for Phase 1 (`D-05`), and keep `LLM_PROVIDER=fake` until `D-06` is decided.
+- **Kush:** Add `risks` column (`jsonb NOT NULL DEFAULT '[]'`) to `work_contracts` (`D-12`) in a Flyway migration; update `POST /tasks/{id}/approve` to auto-open PR when `pr_enabled=true` (`D-08`) in `contracts/openapi.yaml` (`K0-03`); add explicit `POL_DEFAULT_DENY` fallback rule in `policy.yaml` (`C6-02`); implement real `TaskMessages.answer`, `ApprovalRequests.status`, and `(jobId, fence)` checks (`C6-01`, `C6-04`).
+- **Piyush:** Plan 3 sandbox base images (`Node.js`, `Java/Maven`, `Python`) plus static Docker/SQL checks for Phase 1 (`D-05`); keep `LLM_PROVIDER=fake` until `D-06` is decided; separate human-readable exclusion text from explicit path globs in `C3` (`C6-03`); include `C6-01` & `C6-04` in `common/port/` + `*PortContractTest`.
 - **Shivam:** Close `D-06` (first paid LLM provider) by **2026-12-29**; confirm `D-23`, `D-15`, `D-16`, `D-17` before their respective phase deadlines.
