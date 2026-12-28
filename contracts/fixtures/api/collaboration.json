@@ -1,0 +1,42 @@
+{
+  "participants": [
+    {
+      "employeeId": "01940000-0000-7000-8000-000000000020",
+      "employeeName": "Ada (Software Engineer)",
+      "roleKey": "software_engineer",
+      "duty": "lead"
+    },
+    {
+      "employeeId": "01940000-0000-7000-8000-000000000021",
+      "employeeName": "Grace (QA Engineer)",
+      "roleKey": "qa",
+      "duty": "qa"
+    }
+  ],
+  "handoffs": [
+    {
+      "id": "01940000-0000-7000-8000-000000000070",
+      "runId": "01940000-0000-7000-8000-000000000060",
+      "fromEmployeeId": "01940000-0000-7000-8000-000000000021",
+      "toEmployeeId": "01940000-0000-7000-8000-000000000020",
+      "round": 1,
+      "payload": {
+        "fromRole": "qa",
+        "toRole": "software_engineer",
+        "round": 1,
+        "commitSha": "b2c3d4e5f6a1",
+        "findings": [
+          {
+            "severity": "high",
+            "description": "Invalid email input is accepted",
+            "reproduce": "Run the registration validation test with an invalid address",
+            "location": "src/main/java/example/UserService.java:42"
+          }
+        ],
+        "requestedAction": "fix"
+      },
+      "status": "completed",
+      "createdAt": "2026-12-27T09:50:00Z"
+    }
+  ]
+}

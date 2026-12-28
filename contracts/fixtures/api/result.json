@@ -1,0 +1,16 @@
+{
+  "summary": "Added server-side email validation",
+  "headSha": "b2c3d4e5f6a1",
+  "passportVersion": 1,
+  "files": [
+    { "path": "src/main/java/example/UserService.java", "additions": 12, "deletions": 2 }
+  ],
+  "checks": [
+    { "kind": "build", "status": "passed", "notRunReason": null },
+    { "kind": "test", "status": "passed", "notRunReason": null },
+    { "kind": "secret_scan", "status": "passed", "notRunReason": null },
+    { "kind": "dependency_audit", "status": "not_run", "notRunReason": "Offline sandbox has no vulnerability feed mirror" }
+  ],
+  "warnings": ["1 item not verified"],
+  "patchUrl": null
+}

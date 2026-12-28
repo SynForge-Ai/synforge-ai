@@ -57,7 +57,7 @@ class FlywayBaselineIT {
                 .load();
         MigrateResult result = flyway.migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(5);
+        assertThat(result.migrationsExecuted).isEqualTo(6);
         flyway.validate();
     }
 
@@ -84,6 +84,18 @@ class FlywayBaselineIT {
             assertThat(rs.next()).isTrue();
             assertThat(rs.getString("data_type")).isEqualTo("uuid");
             assertThat(rs.getString("is_nullable")).isEqualTo("YES");
+        }
+
+        // D-12: work_contracts.risks jsonb NOT NULL DEFAULT '[]'
+        try (Connection conn = open();
+                PreparedStatement ps = conn.prepareStatement(
+                        "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                                + "WHERE table_schema = 'public' AND table_name = 'work_contracts' AND column_name = 'risks'");
+                ResultSet rs = ps.executeQuery()) {
+            assertThat(rs.next()).isTrue();
+            assertThat(rs.getString("data_type")).isEqualTo("jsonb");
+            assertThat(rs.getString("is_nullable")).isEqualTo("NO");
+            assertThat(rs.getString("column_default")).contains("[]");
         }
     }
 
@@ -242,6 +254,7 @@ class FlywayBaselineIT {
                 exec(conn, "UPDATE work_contracts SET status = 'approved' WHERE id = '" + contract + "'");
 
                 assertSqlFails(conn, "UPDATE work_contracts SET budget_cap_micro = 999 WHERE id = '" + contract + "'");
+                assertSqlFails(conn, "UPDATE work_contracts SET status = 'superseded', risks = '[\"tampered\"]'::jsonb WHERE id = '" + contract + "'");
                 assertSqlFails(conn, "DELETE FROM work_contracts WHERE id = '" + contract + "'");
                 assertSqlFails(conn, "INSERT INTO contract_criteria (id, contract_id, position, statement, method) "
                         + "VALUES ('" + UUID.randomUUID() + "', '" + contract + "', 2, 'Extra', 'review')");

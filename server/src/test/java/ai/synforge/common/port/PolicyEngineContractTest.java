@@ -1,0 +1,153 @@
+package ai.synforge.common.port;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ai.synforge.common.port.PolicyEngine.Action;
+import ai.synforge.common.port.PolicyEngine.Allowed;
+import ai.synforge.common.port.PolicyEngine.Decision;
+import ai.synforge.common.port.PolicyEngine.Denied;
+import ai.synforge.common.port.PolicyEngine.NeedsApproval;
+import ai.synforge.common.port.PolicyEngine.Resource;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Every {@link PolicyEngine} must pass this. Rule IDs come from Reference section 7. */
+public abstract class PolicyEngineContractTest {
+
+    /** A run and one of its participants. */
+    public record Subject(UUID runId, UUID employeeId) {
+    }
+
+    protected abstract PolicyEngine policy();
+
+    /**
+     * An active run whose contract excludes {@code src/db/**} and leaves a budget of 1000. The employee's role
+     * has the tools apply_patch, read_ci_logs, ask_user and report_done, but not run_command. Only repo.write
+     * and command.run are granted.
+     */
+    protected abstract Subject subject();
+
+    protected abstract void withdrawApproval(UUID runId);
+
+    protected abstract void stopWorkspace(UUID runId);
+
+    protected abstract void pauseEmployee(Subject subject);
+
+    protected abstract void cancel(UUID runId);
+
+    protected abstract void revokeGrants(Subject subject);
+
+    /** Replaces the repo.write grant with one limited to {@code grantRunId} (D-11). */
+    protected abstract void limitWriteGrantTo(Subject subject, UUID grantRunId);
+
+    private static final Action PATCH = new Action("apply_patch", Capability.REPO_WRITE);
+    private static final Action ASK = new Action("ask_user", null);
+
+    private Subject subject;
+
+    @BeforeEach
+    void createSubject() {
+        subject = subject();
+    }
+
+    private Decision decide(Action action, long estimate, String... paths) {
+        return policy().authorize(
+                Actor.employee(subject.employeeId()), action, new Resource(subject.runId(), List.of(paths), estimate));
+    }
+
+    @Test
+    void allowsAGrantedToolAndControlTools() {
+        assertThat(decide(PATCH, 0, "src/main/App.java")).isEqualTo(new Allowed());
+        assertThat(decide(ASK, 0)).isEqualTo(new Allowed());
+    }
+
+    @Test
+    void needsAnApprovedContract() {
+        withdrawApproval(subject.runId());
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new Denied("POL_CONTRACT_REQUIRED"));
+        assertThat(decide(ASK, 0)).isEqualTo(new Denied("POL_CONTRACT_REQUIRED"));
+    }
+
+    @Test
+    void deniesEverythingInAStoppedWorkspace() {
+        stopWorkspace(subject.runId());
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new Denied("POL_WORKSPACE_STOPPED"));
+        assertThat(decide(ASK, 0)).isEqualTo(new Denied("POL_WORKSPACE_STOPPED"));
+    }
+
+    @Test
+    void deniesAPausedEmployee() {
+        pauseEmployee(subject);
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new Denied("POL_WORKSPACE_STOPPED"));
+    }
+
+    @Test
+    void asksForAMissingOrRevokedGrant() {
+        assertThat(decide(new Action("read_ci_logs", Capability.CI_READ), 0))
+                .isEqualTo(new NeedsApproval("POL_GRANT_MISSING"));
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new Allowed());
+        revokeGrants(subject);
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new NeedsApproval("POL_GRANT_MISSING"));
+    }
+
+    @Test
+    void appliesARunScopedGrantOnlyToItsRun() {
+        limitWriteGrantTo(subject, subject.runId());
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new Allowed());
+        limitWriteGrantTo(subject, UUID.randomUUID());
+        assertThat(decide(PATCH, 0, "a.txt")).isEqualTo(new NeedsApproval("POL_GRANT_MISSING"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        ".git/config", ".github/workflows/ci.yml", ".env", ".env.local", "apps/web/.env", "cert.pem", "a/b/tls.key"
+    })
+    void deniesProtectedPathsEvenAmongOthers(String path) {
+        assertThat(decide(PATCH, 0, "src/App.java", path)).isEqualTo(new Denied("POL_PROTECTED_PATH"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {".gitignore", ".github/CODEOWNERS", "src/environment.ts", "docs/keys.md"})
+    void allowsPathsThatOnlyLookProtected(String path) {
+        assertThat(decide(PATCH, 0, path)).isEqualTo(new Allowed());
+    }
+
+    @Test
+    void deniesPathsTheContractExcludes() {
+        assertThat(decide(PATCH, 0, "src/db/schema.sql")).isEqualTo(new Denied("POL_CONTRACT_EXCLUSION"));
+    }
+
+    @Test
+    void asksForMoreBudget() {
+        assertThat(decide(PATCH, 1000, "a.txt")).isEqualTo(new Allowed());
+        assertThat(decide(PATCH, 1001, "a.txt")).isEqualTo(new NeedsApproval("POL_BUDGET"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"approve", "merge", "grant_permission", "raise_limit"})
+    void keepsHumanOnlyActionsFromEmployeesAndTheSystem(String action) {
+        assertThat(decide(new Action(action, null), 0)).isEqualTo(new Denied("POL_HUMAN_ONLY"));
+        assertThat(policy().authorize(
+                Actor.SYSTEM, new Action(action, null), new Resource(subject.runId(), List.of(), 0)))
+                .isEqualTo(new Denied("POL_HUMAN_ONLY"));
+    }
+
+    @Test
+    void deniesWhateverNoRuleAllows() {
+        assertThat(decide(new Action("run_command", Capability.COMMAND_RUN), 0)).isInstanceOf(Denied.class);
+        assertThat(decide(new Action("push", null), 0)).isInstanceOf(Denied.class);
+    }
+
+    @Test
+    void deniesACancelledRunAndAStranger() {
+        assertThat(policy().authorize(
+                Actor.employee(UUID.randomUUID()), ASK, new Resource(subject.runId(), List.of(), 0)))
+                .isInstanceOf(Denied.class);
+        cancel(subject.runId());
+        assertThat(decide(PATCH, 0, "a.txt")).isInstanceOf(Denied.class);
+    }
+}

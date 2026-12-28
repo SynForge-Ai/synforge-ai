@@ -1,0 +1,107 @@
+{
+  "id": "01940000-0000-7000-8000-000000000090",
+  "taskId": "01940000-0000-7000-8000-000000000040",
+  "runId": "01940000-0000-7000-8000-000000000060",
+  "version": 1,
+  "status": "issued",
+  "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "previousHash": null,
+  "signature": "ed25519:base64-placeholder-signature",
+  "keyId": "local-1",
+  "issuedAt": "2026-12-27T10:02:00Z",
+  "sealedAt": null,
+  "disclaimer": "A record of what was checked, not a guarantee that the code is correct.",
+  "document": {
+    "passportVersion": 1,
+    "taskId": "01940000-0000-7000-8000-000000000040",
+    "request": "Reject invalid email addresses during registration and add tests.",
+    "contract": {
+      "version": 2,
+      "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "approvedBy": "01940000-0000-7000-8000-000000000001",
+      "approvedAt": "2026-12-27T09:35:30Z"
+    },
+    "headSha": "b2c3d4e5f6a1",
+    "participants": [
+      { "employee": "01940000-0000-7000-8000-000000000020", "role": "software_engineer", "roleVersion": 1 },
+      { "employee": "01940000-0000-7000-8000-000000000021", "role": "qa", "roleVersion": 1 }
+    ],
+    "summary": "Added server-side email validation",
+    "filesChanged": [
+      {
+        "path": "src/main/java/example/UserService.java",
+        "additions": 12,
+        "deletions": 2
+      }
+    ],
+    "commits": [
+      {
+        "sha": "b2c3d4e5f6a1",
+        "message": "Validate email on registration"
+      }
+    ],
+    "pullRequest": null,
+    "checks": [
+      {
+        "kind": "build",
+        "status": "passed",
+        "command": "./mvnw -B package -DskipTests",
+        "commitSha": "b2c3d4e5f6a1",
+        "artifactId": "01940000-0000-7000-8000-000000000092",
+        "notRunReason": null
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "./mvnw -B test",
+        "commitSha": "b2c3d4e5f6a1",
+        "artifactId": "01940000-0000-7000-8000-000000000091",
+        "notRunReason": null
+      },
+      {
+        "kind": "secret_scan",
+        "status": "passed",
+        "command": "synforge-secret-scan",
+        "commitSha": "b2c3d4e5f6a1",
+        "artifactId": "01940000-0000-7000-8000-000000000093",
+        "notRunReason": null
+      },
+      {
+        "kind": "dependency_audit",
+        "status": "not_run",
+        "command": null,
+        "commitSha": "b2c3d4e5f6a1",
+        "artifactId": null,
+        "notRunReason": "Offline sandbox has no vulnerability feed mirror"
+      }
+    ],
+    "items": [
+      {
+        "statement": "Invalid email is rejected",
+        "label": "proven",
+        "evidence": [
+          {
+            "artifactId": "01940000-0000-7000-8000-000000000091",
+            "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            "command": "./mvnw -B test",
+            "result": "passed"
+          }
+        ]
+      },
+      {
+        "statement": "Error copy is clear",
+        "label": "not_verified",
+        "reason": "Needs human judgement"
+      }
+    ],
+    "attention": [
+      {
+        "flag": "scan_not_run",
+        "detail": "dependency_audit did not run"
+      }
+    ],
+    "costMicro": 420000,
+    "decision": null,
+    "previousHash": null
+  }
+}

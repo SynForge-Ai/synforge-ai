@@ -1,4 +1,34 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-03 runner scaffold and sandbox images
+- **Status:** IN REVIEW (`runner/` needs Shivam's review)
+- **Files changed:** `runner/{pom.xml,mvnw,mvnw.cmd,.mvn/wrapper/maven-wrapper.properties,.gitattributes}`; `runner/src/main/java/ai/synforge/runner/{RunnerApplication,SandboxRuntime}.java`; `runner/src/main/resources/application.yml`; two test classes; `runner/images/{node,java,python}/Dockerfile`; `runner/images/test.sh`; `docs/devlog/piyush.md`
+- **Work completed:** Added the runner service with `GET /health` on port 8090. Startup fails without `runsc`, except with profile `local`. Added the three D-05 base images (Node.js 22, Java 21 with Maven, Python 3.12), pinned by digest, non-root, and usable with a read-only root file system.
+- **Tests performed:** `cd runner && ./mvnw verify`: 7 run, 0 failures. `./mvnw spring-boot:run`: `/health` returns UP. `runner/images/test.sh`: node, java and python OK without network, capabilities or a writable root.
+- **Issues:** The Reference gives no health path or image versions, so both are proposed. The runner listens on 127.0.0.1 only until callers are authenticated (D-15). P1-01 must mount `/tmp` with exec, because Maven loads native libraries from it.
+- **Next steps:** Shivam reviews; Kush adds the `runner` CI job (K0-05). Then Phase 1 once `contracts-v1` is tagged.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
+- **Phase / task:** M0 / P0-02 platform ports, fakes and contract tests
+- **Status:** IN REVIEW (C6 and C7 proposed, needs Shivam's approval)
+- **Files changed:** `common/port/*.java` (22 files), `common/port/fake/platform/*.java` (14 files), and their tests in `server/src/test/java/ai/synforge/common/port/`; `docs/devlog/piyush.md`
+- **Work completed:** Added the 13 platform ports of Workplan section 0 with `JobHandler`, shared types and the payloads of `task_run`, `checks_run` and `passport_build`. Added an in-memory fake and an abstract contract test for each port. `synforge.fake.platform=true` switches the fakes on; startup fails unless profile `local` or `ci` is active.
+- **Tests performed:** `cd server && ./mvnw test` (Java 21): 102 run, 0 failures. `FlywayBaselineIT` not run (needs Docker).
+- **Issues:** Not in the port table, needed by C10: `ApprovalRequests.status` and `TaskMessages.answer`. Policy has no rule ID for "no matching allow means deny" (proposed `POL_DEFAULT_DENY`). Contract exclusions can be prose, but the policy matches paths (the fake reads them as globs). No owner is listed for `internal_idempotency_keys`. `ActivityLog` and `TaskTransitions` take no `fence`, as in the port table. `TaskState` is part of C8 (Kush).
+- **Next steps:** Shivam reviews; Kush adds the platform job payloads and extends the contract tests; then P0-03.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
+- **Phase / task:** M0 / P0-01 contract schemas (gaps closed before the freeze)
+- **Status:** IN REVIEW (needs Shivam's approval)
+- **Files changed:** `contracts/events/activity.schema.json`; `contracts/llm/{passport,role-definition,final-report,handoff}.schema.json`; `contracts/fixtures/runs/{passport,role-definition,activity-events}.sample.json`; `agents/tests/test_contract_schemas.py`; `docs/devlog/piyush.md`
+- **Work completed:** Typed the payload of all 16 activity events and added a sample of each. Added the missing Reference 19.E contents to the Trust Passport. Added `demoTask` to role definitions. Made `testName` optional in the final report. Limited hand-off finding severity to the five database values and added optional `notes`.
+- **Tests performed:** `cd agents && pytest -q`: 47 passed; `openapi-spec-validator` on `contracts/internal.yaml` and `contracts/openapi.yaml`: OK.
+- **Issues:** Field names the Reference does not give are proposed. The new Passport fields are required, so Kush's `contracts/fixtures/api/passport.json` no longer matches the schema and needs updating.
+- **Next steps:** Shivam reviews; Kush updates the Passport sample; then P0-02.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-04 agent service scaffold
 - **Status:** IN REVIEW (C10 proposed, needs Shivam's approval)
 - **Files changed:** `agents/.env.example`, `agents/requirements.txt`, `agents/app/__init__.py`, `agents/app/main.py`, `agents/tests/test_main.py`, `agents/tests/test_internal_contract.py`, `agents/pytest.ini`, `contracts/internal.yaml`, `docs/devlog/piyush.md`
