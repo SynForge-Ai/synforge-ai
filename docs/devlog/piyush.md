@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-04 follow-up: C10 additions for BYOK and Execution Memory (Reference 9.9, 9.10)
+- **Status:** IN REVIEW (needs Shivam's approval; label `contract-change`)
+- **Files changed:** `contracts/internal.yaml`; `agents/tests/test_internal_contract.py`; `docs/devlog/piyush.md`
+- **Work completed:** Added `POST /internal/checkpoints`, `GET /internal/checkpoints/latest` and `POST /internal/llm/failover`. Draft, briefing, start and resume requests now carry `llm` settings (provider, model and key per purpose). Contract only; no runtime code, because Phase 1 waits for `contracts-v1`.
+- **Tests performed:** `cd agents && pytest -q`: 66 passed. `openapi-spec-validator contracts/internal.yaml`: OK.
+- **Issues:** Three differences from the Reference for Shivam to confirm. (1) Java takes the job and fence from the run token, because Python never receives them. (2) Java sets commits, changed files, check results and `verified`, so an agent cannot claim them. (3) Java must not store the API key in `internal_idempotency_keys` when it replays a failover response. Also open: drafts and briefings have no run, so they cannot use failover and report a bad key only as `LLM_UNAVAILABLE`.
+- **Next steps:** Shivam reviews. Kush needs the same rules for the `run_checkpoints` table and the BYOK module. Then P1-01 once `contracts-v1` is tagged.
+- **Hours spent / remaining estimate:** 0.3 / 0 (rough estimate)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-04 follow-up: container image for the agent service (needed by K0-05)
 - **Status:** READY FOR INTEGRATION
 - **Files changed:** `agents/Dockerfile`; `agents/.dockerignore`; `docs/devlog/piyush.md`
