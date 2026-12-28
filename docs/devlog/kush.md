@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-01 fixture sync + ADR actions `D-12` and `D-08`
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `server/src/main/resources/db/migration/V6__work_contracts_risks.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `contracts/openapi.yaml`, `contracts/fixtures/api/passport.json`, `contracts/fixtures/api/contract.json`, `docs/devlog/kush.md`
+- **Work completed:** Fast-forwarded `kush` to `origin/dev` (`7051660`, includes PR #12 `P0-01`, PR #13 `A0-01`–`03`, and PR #14 `ADRs.md`). Updated `contracts/fixtures/api/passport.json` to match merged `passport.schema.json`. Applied both Kush action items from `docs/ADRs.md`: `D-12` (`V6__work_contracts_risks.sql` adding `work_contracts.risks jsonb NOT NULL DEFAULT '[]'` and updating `prevent_approved_contract_mutation()` to lock `risks`; moved `risks` from `ContractPlan` to top-level `WorkContract`/`EditContractRequest` and `contract.json`) and `D-08` (updated `POST /tasks/{id}/approve` to document auto-opening PR when `prEnabled=true`, and `POST /tasks/{id}/pull-request` as manual retry only).
+- **Tests performed:** `openapi-spec-validator` on `contracts/openapi.yaml`: OK (73 paths, 89 operations, 0 bare objects, 27/27 fixtures passed, 3/3 negative checks rejected); `.\mvnw.cmd -B -ntp test-compile failsafe:integration-test failsafe:verify` BUILD SUCCESS (6 migrations applied in 0.171 s and validated against PostgreSQL `17.12`, `FlywayBaselineIT`: 3 passed incl. `work_contracts.risks` column & immutability check).
+- **Issues:** None. `db/migration/**` and `contracts/**` require Shivam's review before `contracts-v1`.
+- **Next steps:** Commit and push to `kush`, open PR into `dev`, then tackle K0-05 (`synforge_agents` user/checkpoint schema, `agents` compose/CI) and K0-04 (once P0-02 merges).
+- **Hours spent / remaining estimate:** 0.2 / 0
+
+## 2026-12-28
 - **Phase / task:** M0 / K0-03 (Contract C1: OpenAPI & API fixtures)
 - **Status:** READY FOR INTEGRATION
 - **Files changed:** `contracts/openapi.yaml`, 27 fixtures under `contracts/fixtures/api/`, `docs/devlog/kush.md`

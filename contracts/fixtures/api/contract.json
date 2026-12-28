@@ -11,7 +11,6 @@
         "Add server-side email validation",
         "Run relevant tests"
       ],
-      "risks": ["Existing clients may rely on current validation messages"],
       "estimatedSteps": 3,
       "participants": [
         { "employeeId": "01940000-0000-7000-8000-000000000020", "duty": "lead" },
@@ -20,6 +19,7 @@
     },
     "exclusions": ["Database schema", "Authentication flow"],
     "assumptions": ["Existing registration behavior remains unchanged for valid addresses"],
+    "risks": ["Existing clients may rely on current validation messages"],
     "criteria": [
       {
         "id": "01940000-0000-7000-8000-000000000051",
