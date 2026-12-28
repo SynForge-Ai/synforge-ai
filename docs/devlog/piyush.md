@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-02 follow-up from the PR 15 review (command check, internal idempotency)
+- **Status:** IN REVIEW (added to PR 20; needs Shivam's approval)
+- **Files changed:** `common/port/{PolicyEngine,InternalIdempotency,PortException}.java`; `fake/platform/{FakePolicyEngine,FakeInternalIdempotency,FakePlatformConfig}.java`; port contract tests; `docs/devlog/piyush.md`
+- **Work completed:** `PolicyEngine.Resource` has a nullable `command`. `run_command` must equal an entry of the grant's `allowedCommands`, if it has any. Added the `InternalIdempotency` port with its fake and contract test, so `/internal/*` handlers never touch Kush's `internal_idempotency_keys` table.
+- **Tests performed:** `cd server && ./mvnw test`: 130 run, 0 failures.
+- **Issues:** Shivam to confirm that a command outside `allowedCommands` is denied, with the proposed rule ID `POL_COMMAND_NOT_ALLOWED`. `openapi.yaml` also has the grant constraints `allowPaths` and `denyPaths`, but no policy rule covers them, and the fake ignores them.
+- **Next steps:** Shivam reviews PR 20; Kush builds the real port. Then P1-01 once `contracts-v1` is tagged.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-01 and P0-02 changes from Shivam's C6 review (C6-03, C6-04)
 - **Status:** IN REVIEW (needs Shivam's approval; label `contract-change`)
 - **Files changed:** `contracts/llm/contract-draft.schema.json`; `contracts/fixtures/runs/contract-draft.sample.json`; `agents/tests/test_contract_schemas.py`; `common/port/{ActivityLog,TaskTransitions,RunContextReader,StaleJobException}.java`; four fakes and `FakePlatformConfig.java`; port contract tests; `docs/devlog/piyush.md`

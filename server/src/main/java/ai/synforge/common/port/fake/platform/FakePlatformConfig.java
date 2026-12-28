@@ -96,6 +96,12 @@ public class FakePlatformConfig {
 
     @Bean
     @Primary
+    FakeInternalIdempotency fakeInternalIdempotency() {
+        return new FakeInternalIdempotency();
+    }
+
+    @Bean
+    @Primary
     FakeAuditLog fakeAuditLog() {
         return new FakeAuditLog();
     }

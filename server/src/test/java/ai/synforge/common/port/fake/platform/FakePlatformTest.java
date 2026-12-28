@@ -233,7 +233,8 @@ class FakePlatformTest {
         @Override
         protected Subject subject() {
             RunContext run = newRun();
-            policy.setRoleTools("software_engineer", Set.of("apply_patch", "read_ci_logs", "ask_user", "report_done"));
+            policy.setRoleTools("software_engineer", 
+                    Set.of("apply_patch", "run_command", "read_ci_logs", "ask_user", "report_done"));
             budget.setLimit(BudgetService.Level.RUN, run.runId(), run.contract().budgetCapMicro());
             return new Subject(run.runId(), run.participants().get(0).employeeId());
         }
@@ -262,6 +263,12 @@ class FakePlatformTest {
         @Override
         protected void revokeGrants(Subject subject) {
             runs.put(SampleRuns.withGrants(runs.context(subject.runId()), List.of()));
+        }
+
+        @Override
+        protected void limitCommandsTo(Subject subject, List<String> commands) {
+            var grant = SampleRuns.grant(Capability.COMMAND_RUN, Map.of("allowedCommands", commands));
+            runs.put(SampleRuns.withGrants(runs.context(subject.runId()), List.of(grant)));
         }
 
         @Override
@@ -387,6 +394,16 @@ class FakePlatformTest {
         @Override
         protected boolean isConsumed(UUID messageId) {
             return messages.isConsumed(messageId);
+        }
+    }
+
+    @Nested
+    class InternalIdempotencyFake extends InternalIdempotencyContractTest {
+        private final FakeInternalIdempotency idempotency = new FakeInternalIdempotency();
+
+        @Override
+        protected InternalIdempotency idempotency() {
+            return idempotency;
         }
     }
 

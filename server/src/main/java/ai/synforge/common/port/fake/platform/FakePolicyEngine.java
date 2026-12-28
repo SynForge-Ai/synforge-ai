@@ -5,6 +5,7 @@ import ai.synforge.common.port.BudgetService;
 import ai.synforge.common.port.PolicyEngine;
 import ai.synforge.common.port.PortException;
 import ai.synforge.common.port.RunContextReader;
+import ai.synforge.common.port.RunContextReader.Grant;
 import ai.synforge.common.port.RunContextReader.Participant;
 import ai.synforge.common.port.RunContextReader.RunContext;
 import ai.synforge.common.port.RunContextReader.Signals;
@@ -23,6 +24,9 @@ public class FakePolicyEngine implements PolicyEngine {
 
     /** Used when no rule allows the action (C6-02). */
     public static final String DEFAULT_DENY = "POL_DEFAULT_DENY";
+
+    /** Proposed ID: the decision to check commands (PR 15) did not name the rule or its effect. */
+    public static final String COMMAND_NOT_ALLOWED = "POL_COMMAND_NOT_ALLOWED";
 
     private static final Set<String> CONTROL_TOOLS = Set.of("ask_user", "report_done");
     private static final Set<String> HUMAN_ONLY = Set.of("approve", "merge", "grant_permission", "raise_limit");
@@ -63,14 +67,20 @@ public class FakePolicyEngine implements PolicyEngine {
                 .filter(p -> p.employeeId().equals(actor.id()))
                 .findFirst()
                 .orElse(null);
-        boolean granted = action.capability() != null && participant != null
-                && participant.grants().stream().anyMatch(grant -> grant.capability() == action.capability()
-                        && appliesTo(grant.constraints().get("runId"), run.runId()));
+        List<Grant> grants = participant == null ? List.of() : participant.grants().stream()
+                .filter(grant -> grant.capability() == action.capability()
+                        && appliesTo(grant.constraints().get("runId"), run.runId()))
+                .toList();
+        boolean granted = !grants.isEmpty();
         if (action.capability() != null && !granted) {
             return new NeedsApproval("POL_GRANT_MISSING");
         }
         if (matchesAny(PROTECTED_PATHS, resource.paths())) {
             return new Denied("POL_PROTECTED_PATH");
+        }
+        if (action.name().equals("run_command")
+                && grants.stream().noneMatch(grant -> allowsCommand(grant, resource.command()))) {
+            return new Denied(COMMAND_NOT_ALLOWED);
         }
         if (matchesAny(run.contract().excludedPaths(), resource.paths())) {
             return new Denied("POL_CONTRACT_EXCLUSION");
@@ -87,6 +97,11 @@ public class FakePolicyEngine implements PolicyEngine {
                 && toolsByRole.getOrDefault(participant.roleKey(), Set.of()).contains(action.name());
         boolean allowed = !signals.cancelled() && roleHasTool && (granted || CONTROL_TOOLS.contains(action.name()));
         return allowed ? new Allowed() : new Denied(DEFAULT_DENY);
+    }
+
+    private static boolean allowsCommand(Grant grant, String command) {
+        Object allowed = grant.constraints().get("allowedCommands");
+        return command != null && (allowed == null || ((List<?>) allowed).contains(command));
     }
 
     private static boolean appliesTo(Object grantRunId, UUID runId) {

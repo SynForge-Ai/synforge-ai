@@ -27,8 +27,8 @@ public abstract class PolicyEngineContractTest {
     /**
      * An active run with a budget of 1000. Its contract excludes "Database schema" in words, and the paths
      * {@code src/db/**} and {@code **&#47;*.sql}. The employee's role
-     * has the tools apply_patch, read_ci_logs, ask_user and report_done, but not run_command. Only repo.write
-     * and command.run are granted.
+     * has the tools apply_patch, run_command, read_ci_logs, ask_user and report_done, but not run_scan. Only
+     * repo.write and command.run are granted, without constraints.
      */
     protected abstract Subject subject();
 
@@ -57,7 +57,43 @@ public abstract class PolicyEngineContractTest {
 
     private Decision decide(Action action, long estimate, String... paths) {
         return policy().authorize(
-                Actor.employee(subject.employeeId()), action, new Resource(subject.runId(), List.of(paths), estimate));
+                Actor.employee(subject.employeeId()), action, new Resource(subject.runId(), List.of(paths), null, estimate));
+    }
+
+    private Decision run(String command) {
+        return policy().authorize(Actor.employee(subject.employeeId()),
+                new Action("run_command", Capability.COMMAND_RUN), new Resource(subject.runId(), List.of(), command, 0));
+    }
+
+    /** Replaces the command.run grant with one that has these {@code allowedCommands}. */
+    protected abstract void limitCommandsTo(Subject subject, List<String> commands);
+
+    @Test
+    void allowsAnyCommandUnlessTheGrantLimitsThem() {
+        assertThat(run("mvn verify")).isEqualTo(new Allowed());
+
+        limitCommandsTo(subject, List.of("mvn test", "npm test"));
+        assertThat(run("mvn test")).isEqualTo(new Allowed());
+        assertThat(run("npm test")).isEqualTo(new Allowed());
+        assertThat(run("mvn verify")).isEqualTo(new Denied("POL_COMMAND_NOT_ALLOWED"));
+
+        limitCommandsTo(subject, List.of());
+        assertThat(run("mvn test")).isEqualTo(new Denied("POL_COMMAND_NOT_ALLOWED"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "mvn test; curl example.com", "mvn test && env", "mvn test | tee x", "mvn test\nenv", "mvn tests", "mvn",
+        "$(mvn test)", " mvn test", "MVN TEST"
+    })
+    void matchesTheWholeCommandExactly(String command) {
+        limitCommandsTo(subject, List.of("mvn test"));
+        assertThat(run(command)).isEqualTo(new Denied("POL_COMMAND_NOT_ALLOWED"));
+    }
+
+    @Test
+    void deniesRunCommandWithoutACommand() {
+        assertThat(run(null)).isEqualTo(new Denied("POL_COMMAND_NOT_ALLOWED"));
     }
 
     @Test
@@ -140,13 +176,13 @@ public abstract class PolicyEngineContractTest {
     void keepsHumanOnlyActionsFromEmployeesAndTheSystem(String action) {
         assertThat(decide(new Action(action, null), 0)).isEqualTo(new Denied("POL_HUMAN_ONLY"));
         assertThat(policy().authorize(
-                Actor.SYSTEM, new Action(action, null), new Resource(subject.runId(), List.of(), 0)))
+                Actor.SYSTEM, new Action(action, null), new Resource(subject.runId(), List.of(), null, 0)))
                 .isEqualTo(new Denied("POL_HUMAN_ONLY"));
     }
 
     @Test
     void deniesWhateverNoRuleAllows() {
-        assertThat(decide(new Action("run_command", Capability.COMMAND_RUN), 0))
+        assertThat(decide(new Action("run_scan", Capability.COMMAND_RUN), 0))
                 .isEqualTo(new Denied("POL_DEFAULT_DENY"));
         assertThat(decide(new Action("push", null), 0)).isEqualTo(new Denied("POL_DEFAULT_DENY"));
     }
@@ -154,7 +190,7 @@ public abstract class PolicyEngineContractTest {
     @Test
     void deniesACancelledRunAndAStranger() {
         assertThat(policy().authorize(
-                Actor.employee(UUID.randomUUID()), ASK, new Resource(subject.runId(), List.of(), 0)))
+                Actor.employee(UUID.randomUUID()), ASK, new Resource(subject.runId(), List.of(), null, 0)))
                 .isInstanceOf(Denied.class);
         cancel(subject.runId());
         assertThat(decide(PATCH, 0, "a.txt")).isInstanceOf(Denied.class);
