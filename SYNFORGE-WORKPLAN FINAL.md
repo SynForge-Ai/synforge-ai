@@ -145,30 +145,30 @@ C10 sits entirely inside Piyush's track, so it never blocks Kush or Ayush. They 
 
 The default applies if nothing else is agreed, so no work waits on a discussion.
 
-| ID | Question or inconsistency | Proposed default | Needed by |
+| ID | Question or inconsistency | Decision / Proposed default | Needed by |
 |---|---|---|---|
-| D-01 | Accept the §2 stack (all `[PD]`)? | Accept | M0 |
+| D-01 | Accept the §2 stack (all `[PD]`)? | **Accepted** (note `shadcn/ui` & `Tree-sitter` in `docs/ADRs.md`) | M0 (Done) |
 | D-02 | LangChain/LangGraph | **Resolved by the Reference:** Python service (§9.8) | — |
 | D-03 | Parallel agents and workflows | **Resolved by the Reference:** V1 (§17.1), Phase 7 | — |
-| D-04 | Compare this plan with the UX document | Shivam does it; differences become issues | M0 |
-| D-05 | Supported project stacks (A6, `[TBD]`) | Start with Java/Maven and Node/TypeScript | Phase 1 |
-| D-06 | LLM provider, models, data terms | `fake` until P2-03, then Anthropic first (§2) | Before P2-03 starts |
-| D-07 | §11.1 sends workspace in `X-Workspace-Id`, but browser `EventSource` (§2) cannot set headers | SSE URLs take `?workspaceId=`, checked against membership | M0 |
-| D-08 | §3.4 opens a PR on approval; §11 has a separate `POST /pull-request` | Separate call; UI may offer it right after approval | M0 |
-| D-09 | §19.C shows participants in the contract; the §9.4 draft schema has none | Store `plan.participants`, include it in the hash, mirror to `task_participants` | M0 |
-| D-10 | §19.D stop-all blocks job claims per workspace, but `jobs` has no `workspace_id` | Add the column in the baseline and filter in the claim query | M0 |
-| D-11 | §19.A needs a run-scoped grant; `permission_grants` has no expiry | `constraints = {"runId": …}`; policy rejects it after the run ends | M0 |
-| D-12 | §9.4 returns `risks`; `work_contracts` has no column | Keep inside `plan` JSON | M0 |
-| D-13 | No documented way to get `runId` after reload, or the patch when PRs are off | Task detail has `currentRunId`; result has `patchUrl` | M0 |
-| D-14 | New locations listed under the ownership map; web mock library | Accept; MSW for web mocks | M0 |
+| D-04 | Compare this plan with the UX document | **Checked (Done):** core UX covered; 4 minor deferred/UI checks logged in `docs/ADRs.md` | M0 (Done) |
+| D-05 | Supported project stacks (A6, `[TBD]`) | **Decided:** 3 images — Node.js (JS/TS/React/Next.js/Node), Java/Maven (Spring Boot), Python (FastAPI) + static Docker/SQL checks; live DB containers deferred | Phase 1 (Done) |
+| D-06 | LLM provider, models, data terms | **Pending (by 2026-12-29):** `fake` until decided before `P2-03` | Before P2-03 starts |
+| D-07 | §11.1 sends workspace in `X-Workspace-Id`, but browser `EventSource` (§2) cannot set headers | **Accepted:** SSE URLs take `?workspaceId=`, checked against membership | M0 (Done) |
+| D-08 | §3.4 opens a PR on approval; §11 has a separate `POST /pull-request` | **Decided (Option B):** `POST /tasks/{id}/approve` auto-opens PR when `pr_enabled=true` (patch download if `false`); keep `/pull-request` for retry | M0 (Done) |
+| D-09 | §19.C shows participants in the contract; the §9.4 draft schema has none | **Accepted (Option A):** Store `plan.participants`, include in hash, mirror to `task_participants` | M0 (Done) |
+| D-10 | §19.D stop-all blocks job claims per workspace, but `jobs` has no `workspace_id` | **Done on `dev`:** added in `K0-02` baseline and filtered in claim query | M0 (Done) |
+| D-11 | §19.A needs a run-scoped grant; `permission_grants` has no expiry | **Accepted (Option A):** `constraints = {"runId": …}`; policy rejects after run ends | M0 (Done) |
+| D-12 | §9.4 returns `risks`; `work_contracts` has no column | **Decided (Option B):** add `risks` column (`jsonb NOT NULL DEFAULT '[]'`) to `work_contracts` via Flyway migration before `contracts-v1` | M0 (Done) |
+| D-13 | No documented way to get `runId` after reload, or the patch when PRs are off | **Accepted (Option A):** Task detail has `currentRunId`; result has `patchUrl` | M0 (Done) |
+| D-14 | New locations listed under the ownership map; web mock library | **Accepted (Option A):** Accept; MSW for web mocks | M0 (Done) |
 | D-15 | Hosting, runner technology, Worker→Runner protocol (`[TBD]`) | HTTPS with mutual TLS; `runc` locally, gVisor in staging | Phase 3 (protocol), Phase 6 (hosting) |
 | D-16 | Retention periods, legal review | 90-day logs; legal review before real users | Phase 6 |
 | D-17 | Pricing (`[TBD]`) | Pricing page says it is not decided; no payments | Phase 5 |
-| D-18 | §9.8 uses a per-run token, but drafting and briefing have no run | A short-lived service token signed by Java for those two calls | M0 |
-| D-19 | §9.8 does not say how Python learns of pause, stop, cancel or new guidance | Each budget-reserve response carries the control state and unread guidance | M0 |
-| D-20 | §9.8 lists no internal call for hand-offs and findings, which Java stores | Send them as typed `/internal/events`; Java persists them | M0 |
-| D-21 | Role files: §4 lists them in `server/.../resources/roles` and in `agents/roles` | YAML definitions stay in `server` (policy and catalogue need them) and are passed to Python at run start; `agents/roles` holds subgraph code; prompts live in `agents/prompts` | M0 |
-| D-22 | §3 and §14.2 still show the Java worker calling the LLM | §9.8 wins; fix those diagrams in the Reference | M0 |
+| D-18 | §9.8 uses a per-run token, but drafting and briefing have no run | **Accepted (Option A):** Short-lived service token signed by Java for those two calls | M0 (Done) |
+| D-19 | §9.8 does not say how Python learns of pause, stop, cancel or new guidance | **Accepted (Option A):** Each budget-reserve response carries control state and unread guidance | M0 (Done) |
+| D-20 | §9.8 lists no internal call for hand-offs and findings, which Java stores | **Accepted (Option A):** Send them as typed `/internal/events`; Java persists them | M0 (Done) |
+| D-21 | Role files: §4 lists them in `server/.../resources/roles` and in `agents/roles` | **Accepted (Option A):** YAML definitions stay in `server/` (passed to Python at run start); `agents/roles` holds subgraph code; prompts live in `agents/prompts` | M0 (Done) |
+| D-22 | §3 and §14.2 still show the Java worker calling the LLM | **Accepted (Done):** §3 & §14.2 updated to match §9.8 | M0 (Done) |
 | D-23 | The UX document asks to notify the user when a decision is needed; push is V1, so a closed app gets nothing | Send email as well as in-app for pending approvals and results ready for review (K4-05) | Phase 4 start |
 
 ### Git Discipline

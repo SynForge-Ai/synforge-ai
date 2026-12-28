@@ -131,8 +131,8 @@ SynForge AI lets users **hire AI employees to do engineering work, stay in contr
               └───────┬──────┘     └──────────────┘   └────────────────┘
                       ▼
               ┌────────────────────────────────────┐
-              │  Worker process                     │──► LLM provider
-              │  orchestrator · agent runtime       │──► GitHub API
+              │  Worker process                     │──► Agent service (/agents) ──► LLM provider
+              │  orchestrator · agentclient         │──► GitHub API
               │  tool gateway · checks · passport   │──► Email / push
               └──────────────────┬─────────────────┘
                                  ▼
@@ -161,10 +161,12 @@ flowchart LR
   API --> PG[("PostgreSQL")]
   API --> RD[("Redis")]
   API --> OS[("Object storage")]
-  W["Worker process: orchestrator, agents, notifications"] --> PG
+  W["Worker process: orchestrator, tool gateway, notifications"] --> PG
   W --> RD
   W --> OS
-  W --> LLM["LLM provider"]
+  W -- "internal HTTP" --> AG["Agent service (/agents): Python, LangGraph, LangChain"]
+  AG --> LLM["LLM provider"]
+  AG -- "/internal/tools, /budget, /events" --> W
   W --> GH
   W -- "job protocol" --> RUN["Runner host"]
   RUN --> SB["Isolated sandbox per run"]
@@ -193,7 +195,8 @@ flowchart LR
 | API → Browser | SSE | Same session |
 | API ↔ Worker | `jobs` and `outbox_events` tables; Redis pub/sub | Private network, database credentials |
 | Worker → Runner | gRPC or HTTPS | Mutual TLS, per-run token |
-| Worker → LLM | HTTPS | API key from secret store |
+| Worker ↔ Agent service | Internal HTTP (JSON) | Private network, per-run or short-lived service token (§9.8) |
+| Agent service → LLM | HTTPS | API key from secret store |
 | Worker/API → GitHub | REST, git over HTTPS | App JWT → installation token |
 | GitHub → API | HTTPS webhook | `X-Hub-Signature-256` HMAC |
 
@@ -206,6 +209,7 @@ sequenceDiagram
   participant API
   participant DB
   participant Worker
+  participant Agents as Agent service (/agents)
   participant LLM
   participant Sandbox
   participant GitHub
@@ -214,7 +218,9 @@ sequenceDiagram
   API->>DB: task (draft)
   UI->>API: POST /tasks/{id}/contract
   API->>DB: contract job (one transaction)
-  Worker->>LLM: draft Work Contract
+  Worker->>Agents: POST /draft-contract
+  Agents->>LLM: draft Work Contract
+  Agents-->>Worker: ContractDraft JSON
   Worker->>DB: contract version, event
   API-->>UI: SSE contract.ready
   User->>UI: Approve
@@ -222,9 +228,12 @@ sequenceDiagram
   API->>DB: approval + task_run job
   Worker->>GitHub: fetch code with read token
   Worker->>Sandbox: load workspace
+  Worker->>Agents: POST /runs/{id}/start
   loop agent steps
-    Worker->>LLM: context + allowed tools
-    LLM-->>Worker: tool request
+    Agents->>Worker: /internal/budget/reserve (control state + guidance)
+    Agents->>LLM: context + allowed tools
+    LLM-->>Agents: tool request
+    Agents->>Worker: /internal/tools (idempotency key)
     Worker->>Worker: policy and budget check
     Worker->>Sandbox: execute
     Worker->>DB: tool call, activity event
@@ -234,7 +243,7 @@ sequenceDiagram
   Worker->>DB: results, evidence, Passport
   User->>UI: Review and approve
   UI->>API: POST /tasks/{id}/approve
-  Worker->>GitHub: push branch, open pull request
+  Worker->>GitHub: push branch, open pull request (when pr_enabled=true)
   GitHub-->>API: webhook status
   API-->>UI: SSE task.updated
 ```
@@ -1561,12 +1570,13 @@ On load, `GET /me`. A 401 redirects to `/signin?next=…` (only same-origin path
 |---|---|---|
 | identity | notification (email code) | `user.created` |
 | github | project, review | `github.connected`, `github.revoked`, `pr.updated` |
-| project | github, sandbox, llm | `project.analyzed` |
+| project | github, sandbox, agentclient (`/briefing`) | `project.analyzed` |
 | employee | permissions, usage, task (demo) | `employee.hired` |
 | task | contract, orchestration | `task.state_changed` |
-| contract | llm, project, usage | `contract.ready`, `contract.approved` |
-| orchestration | agent, evidence, review | `run.*`, `handoff.*` |
-| agent | llm, tools | `activity.*` |
+| contract | agentclient (`/draft-contract`), project, usage | `contract.ready`, `contract.approved` |
+| orchestration | agentclient (`/runs/{id}/start`, `/resume`), evidence, review | `run.*`, `handoff.*` |
+| agentclient | Python `/agents` service (`internal.yaml`), tools, usage | `activity.*`, `handoff.*`, `finding.*` |
+| agent service (`/agents`, Python) | LLM provider, Java `/internal/*` API | — |
 | tools | security, sandbox | `tool.*`, `permission.requested` |
 | evidence | sandbox, storage | `check.completed`, `passport.issued` |
 | review | github, evidence | `review.decided` |
