@@ -1,0 +1,8 @@
+{
+  "status": "UP",
+  "ready": true,
+  "checks": {
+    "database": "UP",
+    "redis": "UP"
+  }
+}

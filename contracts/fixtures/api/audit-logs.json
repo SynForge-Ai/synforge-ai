@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "actorType": "user",
+      "actorId": "01940000-0000-7000-8000-000000000001",
+      "action": "contract.approved",
+      "targetType": "work_contract",
+      "targetId": "01940000-0000-7000-8000-000000000050",
+      "metadata": {
+        "ruleId": null,
+        "reason": null,
+        "requestId": "01940000-0000-7000-8000-000000000999",
+        "ipAddress": null
+      },
+      "at": "2026-12-27T09:35:30Z"
+    }
+  ],
+  "nextCursor": null
+}

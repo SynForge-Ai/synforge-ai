@@ -1,0 +1,47 @@
+{
+  "id": "01940000-0000-7000-8000-000000000090",
+  "taskId": "01940000-0000-7000-8000-000000000040",
+  "runId": "01940000-0000-7000-8000-000000000060",
+  "version": 1,
+  "status": "issued",
+  "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "previousHash": null,
+  "signature": "ed25519:base64-placeholder-signature",
+  "keyId": "local-1",
+  "issuedAt": "2026-12-27T10:02:00Z",
+  "sealedAt": null,
+  "disclaimer": "A record of what was checked, not a guarantee that the code is correct.",
+  "document": {
+    "passportVersion": 1,
+    "taskId": "01940000-0000-7000-8000-000000000040",
+    "contract": {
+      "version": 2,
+      "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    "headSha": "b2c3d4e5f6a1",
+    "participants": [
+      { "employee": "01940000-0000-7000-8000-000000000020", "role": "software_engineer", "roleVersion": 1 },
+      { "employee": "01940000-0000-7000-8000-000000000021", "role": "qa", "roleVersion": 1 }
+    ],
+    "items": [
+      {
+        "statement": "Invalid email is rejected",
+        "label": "proven",
+        "evidence": [
+          {
+            "artifactId": "01940000-0000-7000-8000-000000000091",
+            "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            "command": "./mvnw -B test",
+            "result": "passed"
+          }
+        ]
+      },
+      {
+        "statement": "Error copy is clear",
+        "label": "not_verified",
+        "reason": "Needs human judgement"
+      }
+    ],
+    "previousHash": null
+  }
+}

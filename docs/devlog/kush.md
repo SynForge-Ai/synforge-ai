@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / K0-03 (Contract C1: OpenAPI & API fixtures)
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `contracts/openapi.yaml`, 27 fixtures under `contracts/fixtures/api/`, `docs/devlog/kush.md`
+- **Work completed:** Fast-forwarded to `origin/dev` (`51ea073`, includes K0-02 and Piyush PR #8 `contracts/internal.yaml`). Authored `contracts/openapi.yaml` (`openapi: 3.1.0`) covering all Architecture section 11.2 + 11.3 endpoints (73 paths, 89 operations, zero bare object schemas, reusable section 14.4 error responses with 17 codes incl. `INTERNAL_ERROR`). Incorporated D-07 (`?workspaceId=` on SSE streams), D-08 (`POST /tasks/{id}/pull-request` separate), D-09 (`plan.participants`), D-12 (`plan.risks`), D-13 (`currentRunId` on task detail, `patchUrl` on result), `[V1]` marking (`x-synforge-release: V1`) on `/push/subscriptions`, K0-01 `/health/ready` shape, and alignment with C10 (`Commands`, `BriefingArea`) and Piyush's `contracts/events/activity.schema.json` + `contracts/llm/{handoff,passport}.schema.json`. Added 27 validated example JSON fixtures under `contracts/fixtures/api/` for Ayush's MSW setup.
+- **Tests performed:** `openapi-spec-validator` on `contracts/openapi.yaml`: OK; 73 paths, 89 operations, unique `operationId`s OK; bare-object check: OK (0 bare object schemas); Draft 2020-12 `jsonschema` validation with `FormatChecker`: 27/27 fixtures passed, 3/3 negative checks rejected (`ErrorResponse` unknown code, `HealthReadyResponse` invalid status, `TaskDetail` missing `currentRunId`).
+- **Issues:** `contracts/**` requires Shivam's review before `contracts-v1`. Proposed concrete shapes where the Reference leaves fields open (`WorkspaceSettings`, `TodayDashboardResponse`, `WorkAreaResponse`, `ApprovalSubject` variants, `AuditLogMetadata`, `INTERNAL_ERROR` code, `SYNFORGE_SESSION` cookie name, `ConfirmActionRequest` on `DELETE /employees/{id}` and optional on `POST /tasks/{id}/cancel`, `HealthReadyResponse` matching K0-01) need Shivam's confirmation. Note: `origin/kush-branch` was deleted remotely and `origin/kush` appeared on GitHub; local branch has not been pushed yet.
+- **Next steps:** Confirm target remote branch (`origin/kush` vs recreating `kush/k0-03-openapi`), commit and push K0-03, open PR into `dev` tagging Shivam (and notify Ayush), then start K0-04 (`common/port/` + execution fakes + contract tests).
+- **Hours spent / remaining estimate:** 0.5 / 0 (awaiting PR CI and Shivam's review)
+
+## 2026-12-28
 - **Phase / task:** M0 / K0-02 (review fixes from Piyush)
 - **Status:** READY FOR INTEGRATION
 - **Files changed:** `server/src/main/resources/db/migration/V4__execution_collaboration.sql`, `server/src/main/resources/db/migration/V5__approvals_trust_ops.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `docs/devlog/kush.md`

@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "CONTRACT_NOT_APPROVED",
+    "message": "Approve the Work Contract before starting.",
+    "details": [
+      { "field": "contractId", "issue": "status is draft" }
+    ],
+    "requestId": "01940000-0000-7000-8000-000000000998"
+  }
+}
