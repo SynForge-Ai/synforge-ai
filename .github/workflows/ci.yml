@@ -605,6 +605,34 @@ jobs:
           fi
 
   # ============================================================================
+  # JOB 2B: Runner CI (Java 21 Spring Boot sandbox runner in runner/)
+  # ============================================================================
+  runner-ci:
+    name: Runner CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: runner/pom.xml
+
+      - name: Maven — Verify runner
+        working-directory: runner
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B -ntp verify
+
+  # ============================================================================
   # JOB 3: Python Backend CI (FastAPI, Pydantic, SQLAlchemy, Alembic)
   # ============================================================================
   python-backend-ci:

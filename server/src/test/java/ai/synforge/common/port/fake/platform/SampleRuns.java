@@ -23,7 +23,8 @@ public final class SampleRuns {
         UUID runId = UUID.randomUUID();
         ApprovedContract contract = new ApprovedContract(
                 UUID.randomUUID(), 1, "sha256:sample", UUID.randomUUID(), Instant.parse("2026-12-28T10:00:00Z"),
-                "a".repeat(40), 1000, "Add email validation", List.of("Validate input"), List.of("src/db/**"),
+                "a".repeat(40), 1000, "Add email validation", List.of("Validate input"), List.of("Database schema"),
+                List.of("src/db/**", "**/*.sql"),
                 List.of(new Criterion(UUID.randomUUID(), 1, "Invalid email is rejected", "test"),
                         new Criterion(UUID.randomUUID(), 2, "Existing tests pass", "test")),
                 List.of(), List.of(), 5);

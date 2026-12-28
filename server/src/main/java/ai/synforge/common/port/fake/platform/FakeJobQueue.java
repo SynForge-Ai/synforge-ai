@@ -1,6 +1,7 @@
 package ai.synforge.common.port.fake.platform;
 
 import ai.synforge.common.port.JobQueue;
+import ai.synforge.common.port.StaleJobException;
 import com.github.f4b6a3.uuid.UuidCreator;
 import java.time.Clock;
 import java.time.Duration;
@@ -114,6 +115,12 @@ public class FakeJobQueue implements JobQueue {
 
     public synchronized void resumeWorkspace(UUID workspaceId) {
         stoppedWorkspaces.remove(workspaceId);
+    }
+
+    synchronized void requireHeld(UUID jobId, long fence) {
+        if (held(jobId, fence) == null) {
+            throw new StaleJobException(jobId);
+        }
     }
 
     private Entry held(UUID jobId, long fence) {

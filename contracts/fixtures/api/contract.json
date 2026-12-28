@@ -18,6 +18,7 @@
       ]
     },
     "exclusions": ["Database schema", "Authentication flow"],
+    "excludedPaths": ["**/db/migration/**", "**/*.sql"],
     "assumptions": ["Existing registration behavior remains unchanged for valid addresses"],
     "risks": ["Existing clients may rely on current validation messages"],
     "criteria": [

@@ -4,8 +4,8 @@ package ai.synforge.common.port;
 public class PortException extends RuntimeException {
 
     public enum Code {
-        NOT_FOUND, FORBIDDEN, INVALID_STATE, VERSION_CONFLICT, CONTRACT_NOT_APPROVED, REPO_NOT_GRANTED,
-        GITHUB_UNAVAILABLE
+        NOT_FOUND, FORBIDDEN, INVALID_STATE, VERSION_CONFLICT, DUPLICATE, CONTRACT_NOT_APPROVED,
+        REPO_NOT_GRANTED, GITHUB_UNAVAILABLE
     }
 
     private final Code code;
