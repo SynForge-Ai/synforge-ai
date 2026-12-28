@@ -1,0 +1,17 @@
+# Development log — Shivam (Technical Lead)
+
+## 2026-12-28
+- **Phase / task:** M0 / Leadership, ADR Decisions, Architecture Revision & Doc Cleanup
+- **Status:** IN PROGRESS
+- **Files changed:** `AGENTS.md`, `SYNFORGE-TECHNICAL-ARCHITECTURE FINAL.md`, `SYNFORGE-WORKPLAN FINAL.md`, `docs/ADRs.md`, `docs/M0-Decisions-Summary.pdf`, `docs/devlog/shivam.md`, `.github/workflows/{ci,ai-eval,deploy}.yml`
+- **Work completed:**
+  - Hardened CI workflows to skip empty/incomplete scaffold placeholders and validated YAML syntax + detection logic locally.
+  - Updated Git branching rule (Rule 15) so every member works only on their existing personal branch (`piyush`, `kush`, `ayush`, `shivam`), opening PRs into `dev` and `dev` → protected `main`.
+  - Recorded M0 decisions (`D-01`–`D-23`, incl. `D-04` UX PDF audit, `D-05` 3 sandbox images + static Docker/SQL checks, `D-08` Option B auto-open PR, `D-12` Option B `risks` column) and `C6` / PR #15 port review decisions in `docs/ADRs.md`.
+  - Revised `SYNFORGE-TECHNICAL-ARCHITECTURE FINAL.md` for BYOK (primary) + isolated, feature-flagged Free Trial (`SYNFORGE_FREE_TRIAL_ENABLED=false`), Common LLM Gateway, provider failover, and dual-layer Execution Memory (with code-level audit report in §24).
+  - Updated `SYNFORGE-WORKPLAN FINAL.md` ownership, `D-24`–`D-28`, and proposed tasks (`P2-04`, `K2-05`, `A2-05`, `P3-07`, `K3-05`, `A5-06`, `P6-02`).
+  - Pulled `origin/dev` (`38d6604`: K0-01–K0-05, P0-01–P0-04, A0-01–A0-03 merged), renumbered proposed migrations `V7`/`V8` → `V9`/`V10` to match Kush's merged `V7`/`V8`, and updated the Phase 0 Status Board.
+- **Tests performed:** YAML validation (`PyYAML 6.0.3`), Python AST + CI detect simulations against empty/mock layouts, and Markdown fence verification (`116` balanced fences in TA doc). No source code modified in doc cleanup.
+- **Issues:** `S0-01` (`.github/CODEOWNERS`, `.github/pull_request_template.md`, GitHub branch protection) and `S0-02` (`infra/scripts/check-ownership.sh`) still pending; `D-06` due 2026-12-29; Kush still needs `/llm/*` & `/free-trial/status` in `contracts/openapi.yaml` if freezing in `contracts-v1`.
+- **Next steps:** Review PR #25 (`contracts/internal.yaml` additions), finish `S0-01`/`S0-02`, decide `D-06`, merge `dev` → `main` PR, and tag `contracts-v1`.
+- **Hours spent / remaining estimate:** —

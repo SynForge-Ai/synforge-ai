@@ -69,9 +69,9 @@ Only the owner writes a table. Others read through a port.
 
 | Writer | Tables |
 |---|---|
-| Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, internal_idempotency_keys, audit_logs; `workflow_templates` (V1); `[PROPOSED]` `llm_provider_credentials`, `workspace_llm_configs` (`V7`), `free_trial_allocations`, `free_trial_providers` (`V8`, isolated) |
+| Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, internal_idempotency_keys, audit_logs; `workflow_templates` (V1); `[PROPOSED]` `llm_provider_credentials`, `workspace_llm_configs` (`V9`), `free_trial_allocations`, `free_trial_providers` (`V10`, isolated) |
 | LangGraph checkpointer (Python, `langgraph` schema, `synforge_agents` user) | Transient graph state (`thread_id = runId`, pending interrupts); never holds API keys or tokens (§9.10) |
-| Piyush | run_steps, tool_calls, handoffs, task_findings, check_results, artifacts, trust_passports, passport_items, evidence_links; `node_runs` (V1); `[PROPOSED]` `run_checkpoints`, `llm_provider_transitions` (`V7`) |
+| Piyush | run_steps, tool_calls, handoffs, task_findings, check_results, artifacts, trust_passports, passport_items, evidence_links; `node_runs` (V1); `[PROPOSED]` `run_checkpoints`, `llm_provider_transitions` (`V9`) |
 | Split: `task_runs` | Kush inserts the row (incl. immutable `execution_mode`, `funding_source`, `credential_id` `[PROPOSED]`). Piyush alone updates `status`, `stage`, `head_commit_sha`, `checkpoint`, `latest_checkpoint_id`, `active_provider`, `active_model`, `error_code`, timestamps. `ActivityLog` (Kush) alone updates `last_seq` |
 
 ### Contract Freeze (Milestone 0 — Non-Negotiable)
@@ -305,7 +305,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 | Phase | Status | Gate date | Notes |
 |---|---|---|---|
-| 0 | NOT STARTED | | |
+| 0 | IN PROGRESS | | K0-01–K0-05, P0-01–P0-04, A0-01–A0-03 merged on `dev` (`38d6604`). Remaining before `contracts-v1`: S0-01/S0-02, PR #25 review, Kush `openapi.yaml` `/llm/*` & `/free-trial/status`, `dev` → `main` PR. |
 | 1 | NOT STARTED | | |
 | 2 | NOT STARTED | | |
 | 3 | NOT STARTED | | |
@@ -492,7 +492,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K2-02 | `PermissionService`, `security/PolicyEngine`, `rules/policy.yaml` | None | Every §7 rule has a test, incl. `POL_ALLOW_GRANTED`; first `deny` or `request_approval` wins; default deny | 16+9 |
 | K2-03 | `usage/`: `BudgetService` reserve/settle, limits, `/usage` | None | Concurrent reserve cannot exceed limit | 10+5 |
 | K2-04 | `task/`, `contract/`: create, messages, `TaskStateMachine`, generate, edit, `CostEstimator`, hash, approve, reject | Fake `ContractDrafter` | Stale version gives 409; illegal transitions rejected; `contract_pending → draft` allowed | 24+10 |
-| K2-05 | `[PROPOSED]` `V7__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols); `ai.synforge.byok` (envelope encryption, `/llm/*` CRUD/validate, `ExecutionModeSelector` locking `execution_mode`); zero silent fallback to SynForge keys (§6.7, §9.9) | `local` KEK profile | Plaintext key never in API/logs/Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end | TBD |
+| K2-05 | `[PROPOSED]` `V9__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols); `ai.synforge.byok` (envelope encryption, `/llm/*` CRUD/validate, `ExecutionModeSelector` locking `execution_mode`); zero silent fallback to SynForge keys (§6.7, §9.9) | `local` KEK profile | Plaintext key never in API/logs/Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end | TBD |
 
 #### Ayush
 
@@ -561,7 +561,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K3-02 | `/runs/{id}`, `/events`, `/stream`: gap-free `seq`, `Last-Event-ID`, heartbeat, permission recheck | Events appended by a test | Killed connection loses and duplicates nothing | 14+7 |
 | K3-03 | `RunContextReader`, `TaskTransitions` real implementations; `CommitService` in `github/GitService` | Contract tests | Real classes pass the same tests as fakes | 14+5 |
 | K3-04 | `notification/`: rules for questions, budget, failures; list, read, preferences | Outbox events from tests | Deduplicated by key | 10+4 |
-| K3-05 | `[PROPOSED]` Execution Memory persistence (`/internal/checkpoints` with `(jobId, fence)` check, `llm_provider_transitions`) + isolated `V8__free_trial.sql` & `ai.synforge.freetrial` (`@ConditionalOnProperty synforge.free-trial.enabled=true`): Redis RPM/RPD/concurrency limits, ToS-compliant rotation, `Resilience4j` health, `/free-trial/status`, `/internal/llm/failover` (§6.7, §9.9, §9.10) | Fake Gateway + Redis Testcontainer | Disabling/removing `freetrial` leaves BYOK green; `429`/timeout rotates via checkpoint; BYOK never calls `freetrial` | TBD |
+| K3-05 | `[PROPOSED]` Execution Memory persistence (`/internal/checkpoints` with `(jobId, fence)` check, `llm_provider_transitions`) + isolated `V10__free_trial.sql` & `ai.synforge.freetrial` (`@ConditionalOnProperty synforge.free-trial.enabled=true`): Redis RPM/RPD/concurrency limits, ToS-compliant rotation, `Resilience4j` health, `/free-trial/status`, `/internal/llm/failover` (§6.7, §9.9, §9.10) | Fake Gateway + Redis Testcontainer | Disabling/removing `freetrial` leaves BYOK green; `429`/timeout rotates via checkpoint; BYOK never calls `freetrial` | TBD |
 
 #### Ayush
 
