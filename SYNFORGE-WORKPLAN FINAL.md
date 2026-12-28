@@ -174,21 +174,23 @@ The default applies if nothing else is agreed, so no work waits on a discussion.
 ### Git Discipline
 
 ```
-main                              ← protected, always builds, always demoable on fakes or real
-├── piyush/p3-07-agent-loop       ← <name>/<task-id>-<slug>, short-lived
-├── kush/k2-04-contracts
-├── ayush/a1-02-signin
-└── piyush/contract-C2-add-field  ← <name>/contract-…, contract changes only
+main                              ← protected default branch, always builds, always demoable
+dev                               ← integration branch (PRs from personal branches target dev, then dev → main)
+├── piyush                        ← ONLY branch for Piyush (AI execution)
+├── kush                          ← ONLY branch for Kush (platform backend)
+├── ayush                         ← ONLY branch for Ayush (web client)
+└── shivam                        ← ONLY branch for Shivam (process, docs, lead)
 tags: contracts-v1, cp1 … cp6
 ```
 
 - **Commits:** `<name>(<task-id>): message`, for example `kush(K2-04): hash contract content`.
 - **Size:** merge small PRs often (aim for under about 400 changed lines, excluding generated files). Fakes keep unfinished integration switched off, so merging early is safe.
-- **Branch protection on `main`:** PR required, CI green, no force push, no direct push.
-- **Ownership rule:** a PR touches only its author's files. CI runs `check-ownership.sh`, which reads the owner from the branch prefix.
+- **One branch per person:** everyone must work **only** on their own existing branch (`piyush`, `kush`, `ayush`, or `shivam`). Do not create new branches, and never commit directly to `dev`, `main`, or another person's branch. For contract changes, open a PR from your own branch labelled `contract-change` (Shivam approves).
+- **Branch protection on `main` (and recommended on `dev`):** PR required, CI green, no force push, no direct push.
+- **Ownership rule:** a PR touches only its author's files. CI runs `check-ownership.sh`, which reads the owner from the branch name (`piyush`, `kush`, `ayush`, `shivam`).
 - **Review:** Shivam reviews. If he has not responded in 1 working day, another developer may approve an **own-files-only** PR with green CI; Shivam reviews it afterwards.
 - **Always Shivam (or the delegate he names before being away):** `common/port/`, `contracts/`, migrations, `security/`, `tools/`, `runner/`, `rules/*.yaml`.
-- **Merge strategy:** squash merge. Rebase your branch on `main` daily.
+- **Merge strategy:** PR from your personal branch → `dev` (and `dev` → `main` when stable). Rebase/sync your branch onto `dev`/`main` daily; if using squash merge, sync/reset your personal branch onto `dev`/`main` after each merge to avoid duplicate-commit conflicts.
 - **Conflicts:** you resolve conflicts in your files. A conflict in someone else's file means a rule was broken: drop your change to it and open an issue.
 - **Checkpoint order:** contracts → Kush → Piyush → Ayush. This is the order for *connecting*, not for developing.
 
@@ -375,7 +377,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | ID | Task and files | Done when | h |
 |---|---|---|---|
 | S0-01 | Protect `main`; `CODEOWNERS`, PR template, commit `AGENTS.md`, `DEVLOG.md` | A direct push is refused | 3+0 |
-| S0-02 | `infra/scripts/check-ownership.sh`, called by `ci.yml`; a `<name>/contract-…` branch may also change the Reference and its contract, fixtures and contract test | A cross-owner test PR fails | 4+1 |
+| S0-02 | `infra/scripts/check-ownership.sh`, called by `ci.yml`; checks owner from branch name (`piyush`, `kush`, `ayush`, `shivam`); a PR labelled `contract-change` may also change the Reference and its contract, fixtures and contract test | A cross-owner test PR fails | 4+1 |
 
 **Leadership:** decide every open decision due in M0; compare with the UX document; review every contract; confirm each developer can start their slice; tag `contracts-v1`.
 
@@ -936,7 +938,7 @@ no tool may push, merge, approve or change permissions or limits; labels are set
 Python never runs commands or edits files; every tool calls the Java Tool Gateway with an idempotency key.
 Python holds the LLM key only, never GitHub or platform database credentials.
 Testing: ./mvnw test; pytest in agents/; runner tests; contract tests; attack fixtures; show real output.
-Git: branch piyush/<task-id>-<slug>, commit "piyush(<task-id>): ...", small PRs.
+Git: work ONLY on branch piyush (no new branches), commit "piyush(<task-id>): ...", small PRs into dev.
 Done: acceptance criteria met, tests pass, only owned files changed, devlog entry written.
 If a change is needed outside your files, STOP and draft an issue for the owner.
 ```
@@ -972,7 +974,7 @@ Independence: use fake execution ports, Testcontainers and a mock GitHub. Never 
 Rules: every query workspace-scoped; every new endpoint gets a cross-tenant test; state, job and
 outbox event commit in one transaction; only TaskStateMachine changes task state.
 Testing: ./mvnw verify; contract tests for your real port classes; show real output.
-Git: branch kush/<task-id>-<slug>, commit "kush(<task-id>): ...", small PRs.
+Git: work ONLY on branch kush (no new branches), commit "kush(<task-id>): ...", small PRs into dev.
 Done: acceptance criteria met, tests pass, matches OpenAPI, only owned files changed, devlog entry.
 If a change is needed outside your files, STOP and draft an issue for the owner.
 ```
@@ -1004,7 +1006,7 @@ clearly marked local mock that matches the schema. Never wait for the backend.
 Rules: escape all repository and agent text, never raw HTML; show "not run" never as "passed";
 confirm dialogs per §12.1; reload data before enabling Approve.
 Testing: npm test, lint, typecheck, build; Playwright; check desktop and phone widths.
-Git: branch ayush/<task-id>-<slug>, commit "ayush(<task-id>): ...", small PRs.
+Git: work ONLY on branch ayush (no new branches), commit "ayush(<task-id>): ...", small PRs into dev.
 Done: acceptance criteria met, checks pass, only owned files changed, devlog entry.
 If a change is needed outside your files, STOP and draft an issue for the owner.
 ```
@@ -1034,6 +1036,6 @@ Phase 6: S6-01, S6-02.
 Frozen contracts: you approve every change and tag contracts-vN.
 Independence: answer contract requests within 1 working day; name a delegate before being away.
 Testing: run each checkpoint script yourself; never accept "should work".
-Git: branch shivam/<id>-<slug>; squash merge; tag cpN only when the gate checklist is complete.
+Git: work ONLY on branch shivam (no new branches); PR into dev/main; tag cpN only when the gate checklist is complete.
 Done: gate checklist true, status board updated, risks reviewed.
 ```

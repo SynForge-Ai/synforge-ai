@@ -16,7 +16,7 @@
 12. Web: `features/<name>/{api.ts,hooks.ts,pages/,components/}`. Use generated API types only.
 13. Use UUIDv7 ids, UTC timestamps, money as integer micro-USD and camelCase JSON.
 14. After changes, run the test commands for your area (workplan §4) and paste the real output in the PR. Python: `cd agents && pytest` with the fake model. Every bug fix adds a test.
-15. Git: branch `<name>/<task-id>-<slug>`, commit `<name>(<task-id>): message`. Open a PR into protected `main`, squash merge, CI green, own files only.
+15. Git: everyone must work ONLY on their own personal branch (`piyush`, `kush`, `ayush`, or `shivam`) — do not create new branches and do not commit directly to `dev`, `main`, or someone else's branch. Commit as `<name>(<task-id>): message`, open a PR into `dev` (and from `dev` into protected `main`), CI green, own files only. After a PR is merged, sync/reset your branch onto `dev`/`main` before starting the next task.
 16. Shivam reviews every PR. See workplan §0 for the 1-day rule and the paths that always need Shivam.
 17. Keep fakes and mocks on until a checkpoint. Connect in this order: contracts, Kush, Piyush, Ayush.
 18. At the end of every session, add an entry to `docs/devlog/<your-name>.md` using the template in `DEVLOG.md`.
