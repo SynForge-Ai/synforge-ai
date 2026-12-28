@@ -1,3 +1,13 @@
+## 2026-12-28
+- **Phase / task:** M0 / P0-04 agent service scaffold
+- **Status:** IN REVIEW (C10 proposed, needs Shivam's approval)
+- **Files changed:** `agents/.env.example`, `agents/requirements.txt`, `agents/app/__init__.py`, `agents/app/main.py`, `agents/tests/test_main.py`, `agents/tests/test_internal_contract.py`, `agents/pytest.ini`, `contracts/internal.yaml`, `docs/devlog/piyush.md`
+- **Work completed:** Restored the FastAPI scaffold (started 2026-12-27) from a local stash onto a branch brought up to date with `dev`. It has the ASGI entrypoint, environment template, Python dependencies and a startup smoke test. Drafted `contracts/internal.yaml` with all eight C10 routes fully typed, plus tests for it (adds `pyyaml` and `jsonschema` to `requirements.txt`). Added `pytest.ini` to fix imports in CI. Idempotency keys sent during a run must now start with the run ID.
+- **Tests performed:** `cd agents && python -m pytest -q`: 13 passed; `openapi-spec-validator` on `contracts/internal.yaml`: OK.
+- **Issues:** Fields the Reference does not settle are marked "Proposed" in the contract. `idempotency_keys.user_id` is NOT NULL, so that table cannot store keys for internal calls that have no user. Kush will add `internal_idempotency_keys` (PR #8). Still open: `tool_calls` has no `request_hash` or stored response, so a changed or repeated tool request cannot be fully checked or replayed.
+- **Next steps:** Shivam reviews C10; then close the P0-01 schema gaps and start P0-02.
+- **Hours spent / remaining estimate:** 0.5 / 7.5
+
 ## 2026-12-27
 - **Phase / task:** M0 / P0-01 contract schemas
 - **Status:** READY FOR INTEGRATION
