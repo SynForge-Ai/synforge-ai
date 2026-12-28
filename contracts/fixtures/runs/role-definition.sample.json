@@ -36,5 +36,10 @@
     "maxSteps": 80,
     "maxFixRounds": 3,
     "maxRunMinutes": 60
+  },
+  "demoTask": {
+    "title": "Fix the email validation bug",
+    "request": "Registration accepts invalid email addresses. Fix it and add a test.",
+    "sampleRepo": "java-maven-demo"
   }
 }

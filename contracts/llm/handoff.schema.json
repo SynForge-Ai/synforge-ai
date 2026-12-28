@@ -27,8 +27,13 @@
         "type": "object",
         "properties": {
           "severity": {
-            "type": "string",
-            "minLength": 1
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
           },
           "description": {
             "type": "string",
@@ -55,6 +60,11 @@
     "requestedAction": {
       "type": "string",
       "minLength": 1
+    },
+    "notes": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional notes for the next role. Untrusted."
     }
   },
   "required": [

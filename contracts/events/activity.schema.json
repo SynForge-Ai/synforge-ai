@@ -36,8 +36,13 @@
       ]
     },
     "stage": {
-      "type": "string",
-      "minLength": 1
+      "enum": [
+        "understand",
+        "plan",
+        "code",
+        "test",
+        "finalize"
+      ]
     },
     "employeeId": {
       "type": "string",
@@ -46,9 +51,6 @@
     "at": {
       "type": "string",
       "format": "date-time"
-    },
-    "payload": {
-      "type": "object"
     }
   },
   "required": [
@@ -58,5 +60,657 @@
     "at",
     "payload"
   ],
-  "additionalProperties": false
+  "description": "Envelope from Reference 11.3. Payload fields are proposed; the Reference only gives check.completed.",
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "stage.changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "active",
+                "completed"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId",
+        "stage"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "step.summary"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "stepSeq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "completed",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "stepSeq",
+            "summary",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId",
+        "stage",
+        "employeeId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "file.changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "deletions": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "additions",
+            "deletions"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId",
+        "employeeId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "command.started"
+        },
+        "payload": {
+          "type": "object",
+          "description": "Command is redacted.",
+          "properties": {
+            "toolCallId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "toolCallId",
+            "command"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "command.output"
+        },
+        "payload": {
+          "type": "object",
+          "description": "One batch of redacted output. Untrusted. The full output is stored as an artifact.",
+          "properties": {
+            "toolCallId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "output": {
+              "type": "string"
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "toolCallId",
+            "output",
+            "truncated"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "check.completed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "build",
+                "test",
+                "lint",
+                "secret_scan",
+                "dependency_audit",
+                "static_analysis",
+                "agent_review"
+              ]
+            },
+            "status": {
+              "enum": [
+                "passed",
+                "failed",
+                "error",
+                "not_run"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of tests run. Only for kind test."
+            },
+            "notRunReason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "status"
+          ],
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_run"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "notRunReason"
+            ],
+            "properties": {
+              "notRunReason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "handoff.created"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "handoffId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fromRole": {
+              "type": "string",
+              "minLength": 1
+            },
+            "toRole": {
+              "type": "string",
+              "minLength": 1
+            },
+            "round": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "handoffId",
+            "fromRole",
+            "toRole",
+            "round"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "finding.raised"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "findingId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "severity": {
+              "enum": [
+                "info",
+                "low",
+                "medium",
+                "high",
+                "critical"
+              ]
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "location": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            }
+          },
+          "required": [
+            "findingId",
+            "severity",
+            "description",
+            "location"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "permission.requested"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "approvalId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "capability": {
+              "enum": [
+                "repo.read",
+                "repo.write",
+                "command.run",
+                "network.packages",
+                "pr.create",
+                "ci.read"
+              ]
+            }
+          },
+          "required": [
+            "approvalId",
+            "capability"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId",
+        "employeeId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "budget.warning"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "enum": [
+                "run",
+                "employee",
+                "workspace"
+              ]
+            },
+            "spentMicro": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "limitMicro": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "approvalId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "description": "Set when the run waits for a budget approval."
+            }
+          },
+          "required": [
+            "scope",
+            "spentMicro",
+            "limitMicro",
+            "approvalId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "runId"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "task.state_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fromState": {
+              "enum": [
+                "draft",
+                "contract_pending",
+                "approved",
+                "queued",
+                "running",
+                "paused",
+                "needs_input",
+                "ready_for_review",
+                "changes_requested",
+                "approved_result",
+                "pr_created",
+                "merged",
+                "rejected",
+                "cancelled",
+                "failed",
+                null
+              ]
+            },
+            "toState": {
+              "enum": [
+                "draft",
+                "contract_pending",
+                "approved",
+                "queued",
+                "running",
+                "paused",
+                "needs_input",
+                "ready_for_review",
+                "changes_requested",
+                "approved_result",
+                "pr_created",
+                "merged",
+                "rejected",
+                "cancelled",
+                "failed"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            }
+          },
+          "required": [
+            "taskId",
+            "fromState",
+            "toState",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "contract.ready"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "contractId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "taskId",
+            "contractId",
+            "version"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "passport.issued"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "passportId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "taskId",
+            "passportId",
+            "version"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "review.decided"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "approvalId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decision": {
+              "enum": [
+                "approved",
+                "changes_requested",
+                "rejected"
+              ]
+            }
+          },
+          "required": [
+            "taskId",
+            "approvalId",
+            "decision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "notification.created"
+        },
+        "payload": {
+          "type": "object",
+          "description": "No content, because every workspace member receives this stream.",
+          "properties": {
+            "notificationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "userId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "notificationId",
+            "userId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "employee.status_changed"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "first_day",
+                "available",
+                "busy",
+                "paused",
+                "removed"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "payload",
+        "employeeId"
+      ]
+    }
+  ],
+  "unevaluatedProperties": false
 }
