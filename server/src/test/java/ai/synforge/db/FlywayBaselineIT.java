@@ -192,6 +192,17 @@ class FlywayBaselineIT {
                         + "VALUES ('svc:tok-1', 'k-1', 'hash-a', 200)");
                 assertSqlFails(conn, "INSERT INTO internal_idempotency_keys (scope, key, request_hash, status_code) "
                         + "VALUES ('run:" + run1 + "', 'k-1', 'hash-b', 200)");
+
+                // tool_calls requires request_hash and accepts nullable response jsonb
+                UUID step1 = UUID.randomUUID();
+                exec(conn, "INSERT INTO run_steps (id, run_id, employee_id, seq, stage, status) "
+                        + "VALUES ('" + step1 + "', '" + run1 + "', '" + emp1 + "', 1, 'code', 'running')");
+                assertSqlFails(conn, "INSERT INTO tool_calls (id, step_id, tool, args_redacted, decision, idempotency_key) "
+                        + "VALUES ('" + UUID.randomUUID() + "', '" + step1 + "', 'read_file', '{}', 'allowed', '" + run1 + ":1')");
+                UUID tc1 = UUID.randomUUID();
+                exec(conn, "INSERT INTO tool_calls (id, step_id, tool, args_redacted, decision, idempotency_key, request_hash) "
+                        + "VALUES ('" + tc1 + "', '" + step1 + "', 'read_file', '{}', 'allowed', '" + run1 + ":1', 'req-h1')");
+                exec(conn, "UPDATE tool_calls SET response = '{\"ok\":true}'::jsonb WHERE id = '" + tc1 + "'");
             } finally {
                 conn.rollback();
             }
@@ -235,8 +246,16 @@ class FlywayBaselineIT {
                 assertSqlFails(conn, "INSERT INTO contract_criteria (id, contract_id, position, statement, method) "
                         + "VALUES ('" + UUID.randomUUID() + "', '" + contract + "', 2, 'Extra', 'review')");
 
-                // Approved contract may transition to superseded so a new version can be approved
+                // Approved contract may transition to superseded so a new version can be approved,
+                // and once superseded both the contract and its criteria remain immutable.
                 exec(conn, "UPDATE work_contracts SET status = 'superseded' WHERE id = '" + contract + "'");
+                assertSqlFails(conn, "UPDATE work_contracts SET budget_cap_micro = 999 WHERE id = '" + contract + "'");
+                assertSqlFails(conn, "UPDATE work_contracts SET status = 'approved' WHERE id = '" + contract + "'");
+                assertSqlFails(conn, "DELETE FROM work_contracts WHERE id = '" + contract + "'");
+                assertSqlFails(conn, "UPDATE contract_criteria SET statement = 'Tampered' WHERE contract_id = '" + contract + "'");
+                assertSqlFails(conn, "DELETE FROM contract_criteria WHERE contract_id = '" + contract + "'");
+                assertSqlFails(conn, "INSERT INTO contract_criteria (id, contract_id, position, statement, method) "
+                        + "VALUES ('" + UUID.randomUUID() + "', '" + contract + "', 2, 'Extra', 'review')");
                 exec(conn, "INSERT INTO work_contracts (id, task_id, version, status, plan, exclusions, "
                         + "estimate_low_micro, estimate_high_micro, budget_cap_micro, base_commit_sha, content_hash) "
                         + "VALUES ('" + contractV2 + "', '" + task + "', 2, 'approved', '{}', '[]', 100, 200, 500, 'abc', 'h2')");

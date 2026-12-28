@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / K0-02 (review fixes from Piyush)
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `server/src/main/resources/db/migration/V4__execution_collaboration.sql`, `server/src/main/resources/db/migration/V5__approvals_trust_ops.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `docs/devlog/kush.md`
+- **Work completed:** Added `request_hash text NOT NULL` and nullable `response jsonb` to `tool_calls` (V4) so `/internal/tools` can return `409` on changed args and replay the redacted, size-capped result. Updated `work_contracts` and `contract_criteria` immutability triggers (V5) to lock `superseded` rows as well as `approved` rows (preserving only `approved -> superseded` on `work_contracts`). Added assertions for both in `FlywayBaselineIT`.
+- **Tests performed:** `.\mvnw.cmd -B -ntp test` passed (`Tests run: 10, Failures: 0, Errors: 0, Skipped: 0`); `.\mvnw.cmd -B -ntp failsafe:integration-test failsafe:verify` passed against Testcontainers `postgres:17` (`17.12`, 5 migrations applied in 0.229 s and validated, `FlywayBaselineIT`: `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0` including `tool_calls.{request_hash, response}` checks and `superseded` `work_contracts`/`contract_criteria` immutability checks).
+- **Issues:** None. Waiting for Shivam's review of K0-02 (`db/migration/**`, `internal_idempotency_keys`, and the two new `tool_calls` columns) before `contracts-v1`.
+- **Next steps:** Commit and push to `kush-branch`, reply to Piyush on the K0-02 PR, get CI green and Shivam's merge.
+- **Hours spent / remaining estimate:** 0.1 / 0
+
+## 2026-12-28
 - **Phase / task:** M0 / K0-02 (add `internal_idempotency_keys` for C10)
 - **Status:** READY FOR INTEGRATION
 - **Files changed:** `server/src/main/resources/db/migration/V5__approvals_trust_ops.sql`, `server/src/test/java/ai/synforge/db/FlywayBaselineIT.java`, `docs/devlog/kush.md`

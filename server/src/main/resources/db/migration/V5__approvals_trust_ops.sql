@@ -221,6 +221,9 @@ CREATE TRIGGER audit_logs_immutable
 
 CREATE FUNCTION prevent_approved_contract_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF OLD.status = 'superseded' THEN
+    RAISE EXCEPTION 'superseded work_contracts row is immutable; % is not permitted (id=%)', TG_OP, OLD.id;
+  END IF;
   IF OLD.status = 'approved' THEN
     IF TG_OP = 'DELETE' THEN
       RAISE EXCEPTION 'approved work_contracts row cannot be deleted (id=%)', OLD.id;
@@ -259,14 +262,14 @@ DECLARE
 BEGIN
   IF TG_OP IN ('UPDATE', 'DELETE') THEN
     SELECT status INTO v_status FROM work_contracts WHERE id = OLD.contract_id;
-    IF v_status = 'approved' THEN
-      RAISE EXCEPTION 'contract_criteria for approved contract cannot be modified (contract_id=%)', OLD.contract_id;
+    IF v_status IN ('approved', 'superseded') THEN
+      RAISE EXCEPTION 'contract_criteria for % contract cannot be modified (contract_id=%)', v_status, OLD.contract_id;
     END IF;
   END IF;
   IF TG_OP IN ('INSERT', 'UPDATE') THEN
     SELECT status INTO v_status FROM work_contracts WHERE id = NEW.contract_id;
-    IF v_status = 'approved' THEN
-      RAISE EXCEPTION 'contract_criteria cannot be added to approved contract (contract_id=%)', NEW.contract_id;
+    IF v_status IN ('approved', 'superseded') THEN
+      RAISE EXCEPTION 'contract_criteria cannot be added to % contract (contract_id=%)', v_status, NEW.contract_id;
     END IF;
     RETURN NEW;
   END IF;
