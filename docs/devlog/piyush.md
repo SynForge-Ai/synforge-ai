@@ -1,3 +1,13 @@
+## 2026-12-28
+- **Phase / task:** M0 / P0-04 agent service scaffold
+- **Status:** BLOCKED
+- **Files changed:** `agents/.env.example`, `agents/requirements.txt`, `agents/app/__init__.py`, `agents/app/main.py`, `agents/tests/test_main.py`, `docs/devlog/piyush.md`
+- **Work completed:** Restored the FastAPI scaffold (started 2026-12-27) from a local stash onto a branch brought up to date with `dev`. It has the ASGI entrypoint, environment template, Python dependencies and a startup smoke test.
+- **Tests performed:** `cd agents && python -m pytest -q`: 1 passed.
+- **Issues:** `contracts/internal.yaml` (C10) is not written: the Reference lists the routes but not complete request/response fields, and bare objects are not allowed.
+- **Next steps:** Propose field-level C10 shapes for Shivam's approval, then finish the contract and add request/response validation.
+- **Hours spent / remaining estimate:** 0.5 / 7.5
+
 ## 2026-12-27
 - **Phase / task:** M0 / P0-01 contract schemas
 - **Status:** READY FOR INTEGRATION
