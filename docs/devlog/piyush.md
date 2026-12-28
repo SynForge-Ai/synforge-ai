@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-02 platform ports, fakes and contract tests
+- **Status:** IN REVIEW (C6 and C7 proposed, needs Shivam's approval)
+- **Files changed:** `common/port/*.java` (22 files), `common/port/fake/platform/*.java` (14 files), and their tests in `server/src/test/java/ai/synforge/common/port/`; `docs/devlog/piyush.md`
+- **Work completed:** Added the 13 platform ports of Workplan section 0 with `JobHandler`, shared types and the payloads of `task_run`, `checks_run` and `passport_build`. Added an in-memory fake and an abstract contract test for each port. `synforge.fake.platform=true` switches the fakes on; startup fails unless profile `local` or `ci` is active.
+- **Tests performed:** `cd server && ./mvnw test` (Java 21): 102 run, 0 failures. `FlywayBaselineIT` not run (needs Docker).
+- **Issues:** Not in the port table, needed by C10: `ApprovalRequests.status` and `TaskMessages.answer`. Policy has no rule ID for "no matching allow means deny" (proposed `POL_DEFAULT_DENY`). Contract exclusions can be prose, but the policy matches paths (the fake reads them as globs). No owner is listed for `internal_idempotency_keys`. `ActivityLog` and `TaskTransitions` take no `fence`, as in the port table. `TaskState` is part of C8 (Kush).
+- **Next steps:** Shivam reviews; Kush adds the platform job payloads and extends the contract tests; then P0-03.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-01 contract schemas (gaps closed before the freeze)
 - **Status:** IN REVIEW (needs Shivam's approval)
 - **Files changed:** `contracts/events/activity.schema.json`; `contracts/llm/{passport,role-definition,final-report,handoff}.schema.json`; `contracts/fixtures/runs/{passport,role-definition,activity-events}.sample.json`; `agents/tests/test_contract_schemas.py`; `docs/devlog/piyush.md`
