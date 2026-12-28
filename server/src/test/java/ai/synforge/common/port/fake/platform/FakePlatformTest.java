@@ -1,5 +1,7 @@
 package ai.synforge.common.port.fake.platform;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import ai.synforge.common.port.*;
 import ai.synforge.common.port.RunContextReader.Guidance;
 import ai.synforge.common.port.RunContextReader.RunContext;
@@ -24,6 +26,8 @@ import org.junit.jupiter.api.Nested;
 class FakePlatformTest {
 
     private final FakeRunContextReader runs = new FakeRunContextReader();
+
+    private final FakeJobClaims claims = new FakeJobClaims();
 
     private RunContext newRun() {
         RunContext run = SampleRuns.create();
@@ -73,7 +77,12 @@ class FakePlatformTest {
 
     @Nested
     class ActivityLogFake extends ActivityLogContractTest {
-        private final FakeActivityLog log = new FakeActivityLog(runs);
+        private final FakeActivityLog log = new FakeActivityLog(runs, claims.queue);
+
+        @Override
+        protected JobClaims jobs() {
+            return claims;
+        }
 
         @Override
         protected ActivityLog log() {
@@ -130,7 +139,12 @@ class FakePlatformTest {
 
     @Nested
     class TaskTransitionsFake extends TaskTransitionsContractTest {
-        private final FakeTaskTransitions transitions = new FakeTaskTransitions();
+        private final FakeTaskTransitions transitions = new FakeTaskTransitions(claims.queue);
+
+        @Override
+        protected JobClaims jobs() {
+            return claims;
+        }
 
         @Override
         protected TaskTransitions transitions() {
@@ -219,7 +233,8 @@ class FakePlatformTest {
         @Override
         protected Subject subject() {
             RunContext run = newRun();
-            policy.setRoleTools("software_engineer", Set.of("apply_patch", "read_ci_logs", "ask_user", "report_done"));
+            policy.setRoleTools("software_engineer", 
+                    Set.of("apply_patch", "run_command", "read_ci_logs", "ask_user", "report_done"));
             budget.setLimit(BudgetService.Level.RUN, run.runId(), run.contract().budgetCapMicro());
             return new Subject(run.runId(), run.participants().get(0).employeeId());
         }
@@ -248,6 +263,12 @@ class FakePlatformTest {
         @Override
         protected void revokeGrants(Subject subject) {
             runs.put(SampleRuns.withGrants(runs.context(subject.runId()), List.of()));
+        }
+
+        @Override
+        protected void limitCommandsTo(Subject subject, List<String> commands) {
+            var grant = SampleRuns.grant(Capability.COMMAND_RUN, Map.of("allowedCommands", commands));
+            runs.put(SampleRuns.withGrants(runs.context(subject.runId()), List.of(grant)));
         }
 
         @Override
@@ -377,6 +398,16 @@ class FakePlatformTest {
     }
 
     @Nested
+    class InternalIdempotencyFake extends InternalIdempotencyContractTest {
+        private final FakeInternalIdempotency idempotency = new FakeInternalIdempotency();
+
+        @Override
+        protected InternalIdempotency idempotency() {
+            return idempotency;
+        }
+    }
+
+    @Nested
     class AuditLogFake extends AuditLogContractTest {
         private final FakeAuditLog audit = new FakeAuditLog();
 
@@ -393,6 +424,30 @@ class FakePlatformTest {
         @Override
         protected List<AuditLog.Entry> entries(UUID workspaceId) {
             return audit.entries().stream().filter(entry -> workspaceId.equals(entry.workspaceId())).toList();
+        }
+    }
+
+    private static final class FakeJobClaims implements JobClaims {
+        private final MutableClock clock = new MutableClock();
+        private final FakeJobQueue queue = new FakeJobQueue(clock);
+
+        @Override
+        public JobQueue.Job claim() {
+            queue.enqueue(JobQueue.Request.of(UUID.randomUUID(), new JobPayloads.TaskRun(UUID.randomUUID()), null));
+            return queue.claim("a").orElseThrow();
+        }
+
+        @Override
+        public JobQueue.Job takeOver(JobQueue.Job job) {
+            clock.now = clock.now.plusSeconds(61);
+            JobQueue.Job next = queue.claim("b").orElseThrow();
+            assertThat(next.id()).isEqualTo(job.id());
+            return next;
+        }
+
+        @Override
+        public void complete(JobQueue.Job job) {
+            assertThat(queue.complete(job.id(), job.fence())).isTrue();
         }
     }
 

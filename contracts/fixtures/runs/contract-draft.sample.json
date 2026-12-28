@@ -10,6 +10,11 @@
       "Database schema",
       "Authentication flow"
     ],
+    "excludedPaths": [
+      "**/db/migration/**",
+      "**/*.sql",
+      "src/main/java/example/auth/**"
+    ],
     "criteria": [
       {
         "statement": "Invalid email addresses are rejected",

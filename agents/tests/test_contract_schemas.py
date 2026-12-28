@@ -110,3 +110,25 @@ def test_public_api_samples_fit() -> None:
     api = CONTRACTS / "fixtures" / "api"
     assert all(is_valid("activity", item) for item in load(api / "run-events.json")["items"])
     assert all(is_valid("handoff", item["payload"]) for item in load(api / "collaboration.json")["handoffs"])
+
+
+@pytest.mark.parametrize(
+    ("glob", "valid"),
+    [
+        ("**/*.sql", True), ("src/db/**", True), ("a..b/c", True), (".env", True),
+        ("/etc/**", False), ("../other/**", False), ("src/../db/**", False), ("src/..", False),
+        ("src\\db\\**", False), ("", False),
+    ],
+)
+def test_excluded_paths_stay_inside_the_repository(glob: str, valid: bool) -> None:
+    draft = copy.deepcopy(load(RUNS / "contract-draft.sample.json"))
+    draft["contract"]["excludedPaths"] = [glob]
+    assert is_valid("contract-draft", draft) is valid
+
+
+def test_draft_must_state_excluded_paths_even_if_empty() -> None:
+    draft = copy.deepcopy(load(RUNS / "contract-draft.sample.json"))
+    draft["contract"]["excludedPaths"] = []
+    assert is_valid("contract-draft", draft)
+    del draft["contract"]["excludedPaths"]
+    assert not is_valid("contract-draft", draft)
