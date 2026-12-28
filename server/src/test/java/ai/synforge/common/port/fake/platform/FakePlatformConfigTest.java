@@ -27,7 +27,8 @@ class FakePlatformConfigTest {
             for (Class<?> port : List.of(JobQueue.class, ActivityLog.class, BudgetService.class,
                     TaskTransitions.class, RunContextReader.class, PolicyEngine.class, RepositorySource.class,
                     CommitService.class, CiLogReader.class, EventPublisher.class, ApprovalRequests.class,
-                    TaskMessages.class, AuditLog.class)) {
+                    TaskMessages.class, AuditLog.class,
+                    InternalIdempotency.class)) {
                 assertThat(context).hasSingleBean(port);
             }
         });

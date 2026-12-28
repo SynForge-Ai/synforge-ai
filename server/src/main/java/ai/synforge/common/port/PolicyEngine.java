@@ -22,9 +22,12 @@ public interface PolicyEngine {
     /**
      * @param paths repository paths the action touches, relative, with "/" separators, already normalised and
      *     with symlinks resolved
+     * @param command the exact command line of {@code run_command}; null for every other action. If the grant has
+     *     {@code allowedCommands}, the command must equal one of them: a prefix match would also allow
+     *     {@code mvn test; other}
      * @param estimateMicro expected cost, 0 if none
      */
-    record Resource(UUID runId, List<String> paths, long estimateMicro) {
+    record Resource(UUID runId, List<String> paths, String command, long estimateMicro) {
         public Resource {
             Objects.requireNonNull(runId, "runId");
             paths = List.copyOf(paths);
