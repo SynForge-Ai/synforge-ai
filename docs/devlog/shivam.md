@@ -12,6 +12,6 @@
   - Updated `SYNFORGE-WORKPLAN FINAL.md` ownership, `D-24`–`D-28`, and proposed tasks (`P2-04`, `K2-05`, `A2-05`, `P3-07`, `K3-05`, `A5-06`, `P6-02`).
   - Pulled `origin/dev` (`38d6604`: K0-01–K0-05, P0-01–P0-04, A0-01–A0-03 merged), renumbered proposed migrations `V7`/`V8` → `V9`/`V10` to match Kush's merged `V7`/`V8`, and updated the Phase 0 Status Board.
 - **Tests performed:** YAML validation (`PyYAML 6.0.3`), Python AST + CI detect simulations against empty/mock layouts, and Markdown fence verification (`116` balanced fences in TA doc). No source code modified in doc cleanup.
-- **Issues:** `S0-01` (`.github/CODEOWNERS`, `.github/pull_request_template.md`, GitHub branch protection) and `S0-02` (`infra/scripts/check-ownership.sh`) still pending; `D-06` due 2026-12-29; Kush still needs `/llm/*` & `/free-trial/status` in `contracts/openapi.yaml` if freezing in `contracts-v1`.
-- **Next steps:** Review PR #25 (`contracts/internal.yaml` additions), finish `S0-01`/`S0-02`, decide `D-06`, merge `dev` → `main` PR, and tag `contracts-v1`.
+- **Issues:** `S0-01` (`.github/CODEOWNERS`, `.github/pull_request_template.md`, GitHub branch protection) and `S0-02` (`infra/scripts/check-ownership.sh`) still pending; `D-06` deferred to Phase 2 (before `P2-03`, based on available provider key); Kush still needs `/llm/*` & `/free-trial/status` in `contracts/openapi.yaml` if freezing in `contracts-v1`.
+- **Next steps:** Review PR #25 (`contracts/internal.yaml` additions), finish `S0-01`/`S0-02`, merge `dev` → `main` PR, and tag `contracts-v1` (`D-06` revisited in Phase 2).
 - **Hours spent / remaining estimate:** —
