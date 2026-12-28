@@ -1,0 +1,10 @@
+{
+  "name": "@synforge/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node -e \"console.log('Playwright E2E tests are scheduled for Phase 6 (A6-01).');\"",
+    "eval": "node -e \"console.log('AI eval harness is scheduled for Phase 5 (P5-02). Args:', process.argv.slice(1).join(' '));\" --"
+  }
+}
