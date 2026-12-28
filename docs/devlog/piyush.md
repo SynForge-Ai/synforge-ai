@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-03 runner scaffold and sandbox images
+- **Status:** IN REVIEW (`runner/` needs Shivam's review)
+- **Files changed:** `runner/{pom.xml,mvnw,mvnw.cmd,.mvn/wrapper/maven-wrapper.properties,.gitattributes}`; `runner/src/main/java/ai/synforge/runner/{RunnerApplication,SandboxRuntime}.java`; `runner/src/main/resources/application.yml`; two test classes; `runner/images/{node,java,python}/Dockerfile`; `runner/images/test.sh`; `docs/devlog/piyush.md`
+- **Work completed:** Added the runner service with `GET /health` on port 8090. Startup fails without `runsc`, except with profile `local`. Added the three D-05 base images (Node.js 22, Java 21 with Maven, Python 3.12), pinned by digest, non-root, and usable with a read-only root file system.
+- **Tests performed:** `cd runner && ./mvnw verify`: 7 run, 0 failures. `./mvnw spring-boot:run`: `/health` returns UP. `runner/images/test.sh`: node, java and python OK without network, capabilities or a writable root.
+- **Issues:** The Reference gives no health path or image versions, so both are proposed. The runner listens on 127.0.0.1 only until callers are authenticated (D-15). P1-01 must mount `/tmp` with exec, because Maven loads native libraries from it.
+- **Next steps:** Shivam reviews; Kush adds the `runner` CI job (K0-05). Then Phase 1 once `contracts-v1` is tagged.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-02 platform ports, fakes and contract tests
 - **Status:** IN REVIEW (C6 and C7 proposed, needs Shivam's approval)
 - **Files changed:** `common/port/*.java` (22 files), `common/port/fake/platform/*.java` (14 files), and their tests in `server/src/test/java/ai/synforge/common/port/`; `docs/devlog/piyush.md`
