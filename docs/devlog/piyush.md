@@ -1,4 +1,14 @@
 ## 2026-12-28
+- **Phase / task:** M0 / P0-04 follow-up: container image for the agent service (needed by K0-05)
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `agents/Dockerfile`; `agents/.dockerignore`; `docs/devlog/piyush.md`
+- **Work completed:** Added the agent service image: Python 3.12 pinned by digest, non-root user, port 8000, port-based health check. Secret files, tests and local files are kept out of the image.
+- **Tests performed:** `docker build agents`: OK. Container run with a read-only root file system and no capabilities: healthy, `/openapi.json` returns 200, stops cleanly. Planted `.env`, `.key` and `.pem` files, also in subfolders: not in the image. `cd agents && pytest -q`: 58 passed.
+- **Issues:** `contracts/internal.yaml` has no health endpoint for this service, so the health check only tests that the port is open. `requirements.txt` has version ranges and includes `pytest`, so builds are not fully repeatable and the image contains the test tools.
+- **Next steps:** Kush adds the `agents` service to `infra/docker-compose.yml` (K0-05). Then P1-01 once `contracts-v1` is tagged.
+- **Hours spent / remaining estimate:** TBD (Piyush to fill in)
+
+## 2026-12-28
 - **Phase / task:** M0 / P0-02 follow-up from the PR 15 review (command check, internal idempotency)
 - **Status:** IN REVIEW (added to PR 20; needs Shivam's approval)
 - **Files changed:** `common/port/{PolicyEngine,InternalIdempotency,PortException}.java`; `fake/platform/{FakePolicyEngine,FakeInternalIdempotency,FakePlatformConfig}.java`; port contract tests; `docs/devlog/piyush.md`
