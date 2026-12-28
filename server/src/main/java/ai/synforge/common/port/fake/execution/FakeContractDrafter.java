@@ -29,6 +29,7 @@ public class FakeContractDrafter implements ContractDrafter {
                 "Complete task: " + request.request(),
                 List.of("Inspect repository", "Implement change", "Run checks"),
                 List.of("Database schema", "Authentication flow"),
+                List.of("**/db/migration/**", "**/*.sql"),
                 List.of(new Criterion("Existing checks pass", "test")),
                 List.of("Repository builds cleanly"),
                 List.of("Review wording before merging"),

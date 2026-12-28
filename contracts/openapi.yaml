@@ -2276,6 +2276,11 @@ components:
     Sha256Hash:
       type: string
       pattern: '^sha256:[a-fA-F0-9]{64}$'
+    ExcludedPathGlob:
+      type: string
+      minLength: 1
+      pattern: '^(?!/)(?!(.*/)?\.\.(/|$))[^\\]+$'
+      description: Relative path glob enforced by PolicyEngine (C6-03); matches `contract-draft.schema.json`.
     MicroUsd:
       type: integer
       format: int64
@@ -3092,7 +3097,12 @@ components:
         plan: { $ref: '#/components/schemas/ContractPlan' }
         exclusions:
           type: array
+          description: Human-readable exclusions for UI and LLM context. Not enforced by itself; see `excludedPaths`.
           items: { $ref: '#/components/schemas/NonEmptyText' }
+        excludedPaths:
+          type: array
+          description: Explicit path globs enforced by PolicyEngine (C6-03).
+          items: { $ref: '#/components/schemas/ExcludedPathGlob' }
         assumptions:
           type: array
           items: { type: string }
@@ -3116,6 +3126,7 @@ components:
         - status
         - plan
         - exclusions
+        - excludedPaths
         - assumptions
         - risks
         - criteria
@@ -3152,6 +3163,9 @@ components:
         exclusions:
           type: array
           items: { $ref: '#/components/schemas/NonEmptyText' }
+        excludedPaths:
+          type: array
+          items: { $ref: '#/components/schemas/ExcludedPathGlob' }
         assumptions:
           type: array
           items: { type: string }

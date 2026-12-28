@@ -92,6 +92,7 @@ public interface ContractDrafter {
             String summary,
             List<String> steps,
             List<String> exclusions,
+            List<String> excludedPaths,
             List<Criterion> criteria,
             List<String> assumptions,
             List<String> risks,
@@ -100,6 +101,7 @@ public interface ContractDrafter {
             Objects.requireNonNull(summary, "summary");
             steps = List.copyOf(steps);
             exclusions = List.copyOf(exclusions);
+            excludedPaths = List.copyOf(excludedPaths);
             criteria = List.copyOf(criteria);
             assumptions = List.copyOf(assumptions);
             risks = List.copyOf(risks);
