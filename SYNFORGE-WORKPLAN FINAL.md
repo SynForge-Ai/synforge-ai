@@ -69,7 +69,7 @@ Only the owner writes a table. Others read through a port.
 
 | Writer | Tables |
 |---|---|
-| Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, audit_logs; `workflow_templates` (V1) |
+| Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, internal_idempotency_keys, audit_logs; `workflow_templates` (V1) |
 | LangGraph checkpointer (Python, own schema and database user) | Agent state; replaces `task_runs.checkpoint` |
 | Piyush | run_steps, tool_calls, handoffs, task_findings, check_results, artifacts, trust_passports, passport_items, evidence_links; `node_runs` (V1) |
 | Split: `task_runs` | Kush inserts the row. Piyush alone updates `status`, `stage`, `head_commit_sha`, `checkpoint`, `error_code`, timestamps. `ActivityLog` (Kush) alone updates `last_seq` |
@@ -103,17 +103,17 @@ C10 sits entirely inside Piyush's track, so it never blocks Kush or Ayush. They 
 | Port | Operations |
 |---|---|
 | `JobQueue`, `JobHandler` | enqueue, claim, heartbeat, complete, fail; writes carry the `fence` value |
-| `ActivityLog` | `append(runId, employeeId, type, stage, payload) → seq` (event and outbox in one transaction) |
+| `ActivityLog` | `append(runId, employeeId, type, stage, payload, jobId, fence) → seq` (checks active job `fence`; event and outbox in one transaction) |
 | `BudgetService` | `reserve(scope, estimate)`, `settle(reservation, actual, usage)`, `release` |
-| `TaskTransitions` | `transition(taskId, expectedVersion, toState, actor, reason)` |
+| `TaskTransitions` | `transition(taskId, expectedVersion, toState, actor, reason)` for API/user calls; worker overload includes `(jobId, fence)` |
 | `RunContextReader` | approved contract and hash, employee, grants, project commands, rules, unread guidance, pause/cancel/stop flags |
-| `PolicyEngine` | `authorize(actor, action, resource) → allowed / denied(ruleId) / needsApproval(ruleId)` |
+| `PolicyEngine` | `authorize(actor, action, resource) → allowed / denied(ruleId) / needsApproval(ruleId)` (fallback rule `POL_DEFAULT_DENY`; deterministic path globs for exclusions) |
 | `RepositorySource` | credential-free archive of a base commit |
 | `CommitService` | `commit(runId, patch, message) → sha` |
 | `CiLogReader` | redacted, size-capped CI logs |
 | `EventPublisher` | publish workspace events (for example `passport.issued`) through the outbox |
-| `ApprovalRequests` | raise a permission or budget approval |
-| `TaskMessages` | post a question (`ask_user`), mark guidance consumed |
+| `ApprovalRequests` | raise a permission or budget approval; `status(approvalId)` (returns immutable record) |
+| `TaskMessages` | post a question (`ask_user`), mark guidance consumed; `answer(taskId, questionId)` (returns `Optional` / nullable record) |
 | `AuditLog` | record denied tool calls and other audited actions |
 
 **Implemented by Piyush, consumed by Kush** (fakes owned by Kush):
