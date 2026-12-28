@@ -319,7 +319,9 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Derived from the graph node, so a node that runs again sends the same key.
+      description: |
+        Derived from the graph node, so a node that runs again sends the same key.
+        During a run it must start with the run ID, because tool call keys are unique across all runs.
       schema: { type: string, minLength: 1, maxLength: 200 }
 
   responses:
