@@ -1,0 +1,15 @@
+{
+  "analysisId": "01940000-0000-7000-8000-000000000031",
+  "status": "done",
+  "health": "limited",
+  "buildResult": "passed",
+  "testResult": "not_run",
+  "summary": "A small Spring Boot Maven service providing user registration.",
+  "keyAreas": [
+    { "path": "pom.xml", "purpose": "Maven build definition" },
+    { "path": "src/main/java/example/UserService.java", "purpose": "Registration business logic" }
+  ],
+  "limitations": ["No automated tests found"],
+  "commitSha": "a1b2c3d4e5f6",
+  "createdAt": "2026-12-27T09:07:00Z"
+}

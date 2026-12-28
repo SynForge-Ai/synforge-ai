@@ -1,0 +1,6 @@
+{
+  "displayName": "Acme Engineering",
+  "defaultPrEnabled": true,
+  "monthlyBudgetLimitMicro": 25000000,
+  "logRetentionDays": 90
+}

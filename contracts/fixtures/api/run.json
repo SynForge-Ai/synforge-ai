@@ -1,0 +1,23 @@
+{
+  "id": "01940000-0000-7000-8000-000000000060",
+  "taskId": "01940000-0000-7000-8000-000000000040",
+  "contractId": "01940000-0000-7000-8000-000000000050",
+  "attempt": 1,
+  "status": "running",
+  "stage": "code",
+  "stages": [
+    { "stage": "understand", "status": "completed" },
+    { "stage": "plan", "status": "completed" },
+    { "stage": "code", "status": "active" },
+    { "stage": "test", "status": "pending" },
+    { "stage": "finalize", "status": "pending" }
+  ],
+  "branch": "synforge/t040-email-validation",
+  "baseCommitSha": "a1b2c3d4e5f6",
+  "headCommitSha": "b2c3d4e5f6a1",
+  "errorCode": null,
+  "costMicro": 145000,
+  "lastSeq": 42,
+  "startedAt": "2026-12-27T09:36:00Z",
+  "endedAt": null
+}

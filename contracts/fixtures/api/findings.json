@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "01940000-0000-7000-8000-000000000071",
+      "runId": "01940000-0000-7000-8000-000000000060",
+      "raisedBy": "01940000-0000-7000-8000-000000000021",
+      "handoffId": "01940000-0000-7000-8000-000000000070",
+      "severity": "high",
+      "description": "Invalid email input is accepted",
+      "location": "src/main/java/example/UserService.java:42",
+      "status": "fixed"
+    }
+  ]
+}

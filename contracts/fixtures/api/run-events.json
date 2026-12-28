@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "v": 1,
+      "runId": "01940000-0000-7000-8000-000000000060",
+      "seq": 42,
+      "type": "check.completed",
+      "stage": "test",
+      "employeeId": "01940000-0000-7000-8000-000000000020",
+      "at": "2026-12-27T10:00:00Z",
+      "payload": {
+        "kind": "test",
+        "status": "passed",
+        "count": 38
+      }
+    }
+  ],
+  "lastSeq": 42
+}

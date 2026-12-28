@@ -1,0 +1,17 @@
+{
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "totalCostMicro": 420000,
+  "totalInputTokens": 48000,
+  "totalOutputTokens": 9200,
+  "totalSandboxSeconds": 180,
+  "byEmployee": [
+    {
+      "employeeId": "01940000-0000-7000-8000-000000000020",
+      "costMicro": 420000,
+      "inputTokens": 48000,
+      "outputTokens": 9200,
+      "sandboxSeconds": 180
+    }
+  ]
+}

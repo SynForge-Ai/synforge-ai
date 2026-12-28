@@ -1,0 +1,23 @@
+{
+  "step": "demo_offer",
+  "intro": {
+    "key": "software_engineer",
+    "version": 1,
+    "title": "AI Software Engineer",
+    "skills": ["implement features", "fix bugs", "write tests", "refactor"],
+    "limitations": ["cannot merge", "cannot deploy", "cannot read secrets", "supported stacks only"],
+    "taskTypes": ["feature", "bugfix", "tests"],
+    "tools": ["list_files", "read_file", "search_code", "apply_patch", "run_command", "install_dependencies", "git_diff", "ask_user", "report_done"],
+    "limits": { "maxSteps": 80, "maxFixRounds": 3, "maxRunMinutes": 60 },
+    "enabled": true
+  },
+  "demoTaskId": null,
+  "readinessChecks": [
+    { "key": "grant_active", "passed": false, "message": "No project access granted yet", "fixHint": "Select a project and grant read/write access in Configure" },
+    { "key": "analysis_recent", "passed": true, "message": "Sample project analysis is up to date", "fixHint": null },
+    { "key": "commands_known", "passed": true, "message": "Build and test commands configured", "fixHint": null },
+    { "key": "sandbox_image_available", "passed": true, "message": "Java 21 sandbox image available", "fixHint": null },
+    { "key": "limit_positive", "passed": false, "message": "Spending limit is 0", "fixHint": "Set a monthly spending limit above $0" },
+    { "key": "llm_reachable", "passed": true, "message": "Model provider reachable", "fixHint": null }
+  ]
+}
