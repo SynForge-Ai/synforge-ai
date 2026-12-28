@@ -57,7 +57,7 @@ class FlywayBaselineIT {
                 .load();
         MigrateResult result = flyway.migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(7);
+        assertThat(result.migrationsExecuted).isEqualTo(8);
         flyway.validate();
     }
 
@@ -320,6 +320,68 @@ class FlywayBaselineIT {
         }
     }
 
+    @Test
+    void isolatesSynforgeAgentsRoleToCheckpointSchema() throws Exception {
+        String agentPassword = "pw-" + UUID.randomUUID();
+        try (Connection admin = open()) {
+            // Confirm role flags are locked down and starts without LOGIN privilege.
+            try (PreparedStatement ps = admin.prepareStatement(
+                    "SELECT rolsuper, rolcreatedb, rolcreaterole, rolcanlogin, rolinherit, rolreplication, rolbypassrls "
+                            + "FROM pg_roles WHERE rolname = 'synforge_agents'");
+                    ResultSet rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean("rolsuper")).isFalse();
+                assertThat(rs.getBoolean("rolcreatedb")).isFalse();
+                assertThat(rs.getBoolean("rolcreaterole")).isFalse();
+                assertThat(rs.getBoolean("rolcanlogin")).isFalse();
+                assertThat(rs.getBoolean("rolinherit")).isFalse();
+                assertThat(rs.getBoolean("rolreplication")).isFalse();
+                assertThat(rs.getBoolean("rolbypassrls")).isFalse();
+            }
+
+            // Create a table in public AFTER V8 to prove ALTER DEFAULT PRIVILEGES locks down future tables.
+            exec(admin, "CREATE TABLE public.future_platform_table (id int PRIMARY KEY)");
+            // Enable LOGIN temporarily with a random password to test live session isolation.
+            exec(admin, "ALTER ROLE synforge_agents LOGIN PASSWORD '" + agentPassword + "'");
+
+            try (Connection agent = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "synforge_agents", agentPassword)) {
+                try (Statement stmt = agent.createStatement();
+                        ResultSet rs = stmt.executeQuery("SELECT current_schema()")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("agents_checkpoints");
+                }
+
+                // Agent role cannot read, insert into, or create objects in public, or create new schemas.
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.users");
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.tasks");
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.work_contracts");
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.audit_logs");
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.internal_idempotency_keys");
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.flyway_schema_history");
+                assertSqlFailsAutocommit(agent, "SELECT count(*) FROM public.future_platform_table");
+                assertSqlFailsAutocommit(agent, "INSERT INTO public.workspaces (id, name) VALUES ('" + UUID.randomUUID() + "', 'Hack')");
+                assertSqlFailsAutocommit(agent, "CREATE TABLE public.agent_escape (id int)");
+                assertSqlFailsAutocommit(agent, "CREATE SCHEMA agent_escape_schema");
+
+                // Unqualified DDL/DML works inside agents_checkpoints.
+                exec(agent, "CREATE TABLE checkpoints (thread_id text PRIMARY KEY, state jsonb NOT NULL)");
+                exec(agent, "INSERT INTO checkpoints (thread_id, state) VALUES ('run-1', '{\"step\":1}'::jsonb)");
+                try (PreparedStatement ps = agent.prepareStatement(
+                        "SELECT schemaname FROM pg_tables WHERE tablename = 'checkpoints'");
+                        ResultSet rs = ps.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("agents_checkpoints");
+                }
+                exec(agent, "UPDATE checkpoints SET state = '{\"step\":2}'::jsonb WHERE thread_id = 'run-1'");
+                exec(agent, "DELETE FROM checkpoints WHERE thread_id = 'run-1'");
+                exec(agent, "DROP TABLE checkpoints");
+            } finally {
+                exec(admin, "ALTER ROLE synforge_agents NOLOGIN PASSWORD NULL");
+                exec(admin, "DROP TABLE IF EXISTS public.future_platform_table");
+            }
+        }
+    }
+
     private static Connection open() throws SQLException {
         return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
@@ -336,6 +398,14 @@ class FlywayBaselineIT {
             assertThatThrownBy(() -> stmt.execute(sql)).isInstanceOf(SQLException.class);
             stmt.execute("ROLLBACK TO SAVEPOINT sp_check");
             stmt.execute("RELEASE SAVEPOINT sp_check");
+        }
+    }
+
+    private static void assertSqlFailsAutocommit(Connection conn, String sql) {
+        try (Statement stmt = conn.createStatement()) {
+            assertThatThrownBy(() -> stmt.execute(sql)).isInstanceOf(SQLException.class);
+        } catch (SQLException e) {
+            throw new AssertionError("Failed to prepare statement", e);
         }
     }
 }
