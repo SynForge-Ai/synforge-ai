@@ -191,7 +191,7 @@ flowchart TB
   FT --> CFG
   CFG --> GW["Common LLM Gateway (agents/llm/)<br/>Provider Adapters · Timeouts · Retries<br/>Error Normalization · Schema Validation · Usage"]
   GW --> RT["Shared Python Agent Runtime (agents/graphs/)<br/>LangGraph StateGraph"]
-  RT <--> EM["Execution Memory &amp; Checkpointing<br/>Java run_checkpoints (durable truth) +<br/>LangGraph Postgres Checkpointer (langgraph schema)"]
+  RT <--> EM["Execution Memory &amp; Checkpointing<br/>Java run_checkpoints (durable truth) +<br/>LangGraph Postgres Checkpointer (agents_checkpoints schema)"]
   RT -->|"POST /internal/* (idempotency keys)"| JAVA["Java Backend Services<br/>Policy · Budget · Tool Gateway · ActivityLog"]
   JAVA --> RUN["Isolated Runner Sandbox"]
   JAVA --> TP["Verification &amp; Trust Passport"]
@@ -914,7 +914,7 @@ Colour is never the only signal.
 
 ### 6.7 BYOK, Free Trial & Execution Memory Schema `[PROPOSED]`
 
-> **Existing baseline (`[EXISTING]`):** Migrations `V1`–`V8` (merged on `dev` `38d6604`: `V1`–`V5` baseline, `V6__work_contracts_risks.sql`, `V7__work_contracts_excluded_paths.sql`, and `V8__agents_checkpoint_schema.sql` creating the `langgraph` schema and `synforge_agents` role) define **48 tables** including `task_runs` (`checkpoint jsonb`, `head_commit_sha`, `stage`, `last_seq`), `run_steps`, `tool_calls` (`idempotency_key UNIQUE`, `request_hash`, `response`), `activity_events`, `commits`, `artifacts`, `check_results`, `jobs` (`workspace_id`, `fence`, `lease_expires_at`, `attempts`), `internal_idempotency_keys`, `usage_records`, `spending_limits`, `workspaces`, and `audit_logs`.
+> **Existing baseline (`[EXISTING]`):** Migrations `V1`–`V8` (merged on `dev` `38d6604`: `V1`–`V5` baseline, `V6__work_contracts_risks.sql`, `V7__work_contracts_excluded_paths.sql`, and `V8__agents_checkpoint_schema.sql` creating the `agents_checkpoints` schema and `synforge_agents` role) define **48 tables** including `task_runs` (`checkpoint jsonb`, `head_commit_sha`, `stage`, `last_seq`), `run_steps`, `tool_calls` (`idempotency_key UNIQUE`, `request_hash`, `response`), `activity_events`, `commits`, `artifacts`, `check_results`, `jobs` (`workspace_id`, `fence`, `lease_expires_at`, `attempts`), `internal_idempotency_keys`, `usage_records`, `spending_limits`, `workspaces`, and `audit_logs`.
 > **Do not duplicate** `usage_records`, `spending_limits`, `task_runs`, or `tool_calls`. Keep Free Trial migrations separate (`V10__free_trial.sql`) so Free Trial can be skipped or dropped cleanly without affecting BYOK.
 
 #### Proposed column additions to existing tables (`V9__byok_and_execution_memory.sql`) `[PROPOSED]`
@@ -997,7 +997,7 @@ CREATE TABLE run_checkpoints (
   verified boolean NOT NULL DEFAULT false,
   provider_at_save text,
   model_at_save text,
-  langgraph_checkpoint_id text,               -- reference to langgraph schema checkpoint row
+  langgraph_checkpoint_id text,               -- reference to agents_checkpoints schema checkpoint row
   content_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (run_id, seq)
@@ -1059,7 +1059,7 @@ CREATE TABLE free_trial_providers (
 );
 ```
 
-*Separate checkpointer schema (`[PROPOSED]`, `K0-05`):* Python `langgraph-checkpoint-postgres` owns its own PostgreSQL schema (`langgraph`) accessed only by the `synforge_agents` role, which has zero privileges on `public` platform tables (including `llm_provider_credentials` and `free_trial_providers`).
+*Separate checkpointer schema (`[PROPOSED]`, `K0-05`):* Python `langgraph-checkpoint-postgres` owns its own PostgreSQL schema (`agents_checkpoints`) accessed only by the `synforge_agents` role, which has zero privileges on `public` platform tables (including `llm_provider_credentials` and `free_trial_providers`).
 
 ---
 
@@ -1480,11 +1480,11 @@ sequenceDiagram
 |---|---|---|---|
 | **Conversation Memory** | Previous user/agent messages in a task thread | Task lifetime | `task_messages` (`[EXISTING]` SQL) |
 | **Agent Memory** | Approved project rules, decisions, and shared context | Project lifetime | `knowledge_entries` (`[EXISTING]` SQL) |
-| **Execution Memory** | Actual durable task progress enabling safe continuation across outages, restarts, interrupts, and provider switches | Run lifetime (+ audit) | `run_checkpoints` (`[PROPOSED]`) + `task_runs` / `run_steps` / `tool_calls` (`[EXISTING]` SQL) + LangGraph `langgraph` schema (`[PROPOSED]`) |
+| **Execution Memory** | Actual durable task progress enabling safe continuation across outages, restarts, interrupts, and provider switches | Run lifetime (+ audit) | `run_checkpoints` (`[PROPOSED]`) + `task_runs` / `run_steps` / `tool_calls` (`[EXISTING]` SQL) + LangGraph `agents_checkpoints` schema (`[EXISTING]` via `V8`) |
 
 #### Dual-Layer State Authority (No Competing Source of Truth)
 - **Java PostgreSQL (`public` schema) is the single durable source of truth** for task state, run state, approved contract, executed tool calls (with `idempotency_key`, `request_hash`, `response`), commits, artifacts, test results, and verified `run_checkpoints`.
-- **Python LangGraph checkpointer (`langgraph` schema, `synforge_agents` user)** holds transient/graph-internal execution state (current node, graph edges, pending `interrupt` payloads, `thread_id = runId`) for fast intra-provider resume.
+- **Python LangGraph checkpointer (`agents_checkpoints` schema, `synforge_agents` user)** holds transient/graph-internal execution state (current node, graph edges, pending `interrupt` payloads, `thread_id = runId`) for fast intra-provider resume.
 - On **cross-provider failover** or **process restart**, Python rebuilds the model context from the latest **verified `run_checkpoints` row** (plus normalized tool results), never relying on provider-proprietary opaque reasoning blocks or tool-call IDs.
 
 #### Required Checkpoint Payload (`run_checkpoints`)
@@ -2441,7 +2441,7 @@ flowchart TB
   WK --> RN
 ```
 
-Hosting provider is `[TBD]`. Runners scale on queue depth and must never mount the Docker socket into sandboxes. For the initial ~200–300 registered users, a single HA PostgreSQL instance (separate `public` and `langgraph` schemas with least-privilege DB roles `synforge` and `synforge_agents`), one Redis instance, two small API/worker replicas, and one FastAPI `/agents` service are sufficient without Kubernetes. Free Trial is controlled by `SYNFORGE_FREE_TRIAL_ENABLED` (default `false` until budget caps and provider terms are reviewed).
+Hosting provider is `[TBD]`. Runners scale on queue depth and must never mount the Docker socket into sandboxes. For the initial ~200–300 registered users, a single HA PostgreSQL instance (separate `public` and `agents_checkpoints` schemas with least-privilege DB roles `synforge` and `synforge_agents`), one Redis instance, two small API/worker replicas, and one FastAPI `/agents` service are sufficient without Kubernetes. Free Trial is controlled by `SYNFORGE_FREE_TRIAL_ENABLED` (default `false` until budget caps and provider terms are reviewed).
 
 | Topic | Plan |
 |---|---|
@@ -2603,7 +2603,7 @@ Push, installation and background behaviour depend on platform and browser suppo
 | Component | Status | Code-Level Evidence |
 |---|---|---|
 | Spring Boot app shell & health probes | **FULLY IMPLEMENTED** | `SynForgeApplication.java` (`api`/`worker` profiles), `HealthController.java`, `HealthService.java` (Postgres `SELECT 1` + Redis `PING`), `SecurityConfig.java` (fail-closed except health), `server/pom.xml` (Spring Boot 3.5.16, Java 21, JPA, Flyway, Redis, Resilience4j 2.4.0, AWS S3 SDK 2.30.0) |
-| PostgreSQL baseline schema (`V1`–`V8`) | **FULLY IMPLEMENTED** | `V1`–`V5` (48 tables), `V6__work_contracts_risks.sql` (`D-12`), `V7__work_contracts_excluded_paths.sql` (`C6-03`), `V8__agents_checkpoint_schema.sql` (`K0-05`: `langgraph` schema + `synforge_agents` role), immutability triggers, `FlywayBaselineIT.java` |
+| PostgreSQL baseline schema (`V1`–`V8`) | **FULLY IMPLEMENTED** | `V1`–`V5` (48 tables), `V6__work_contracts_risks.sql` (`D-12`), `V7__work_contracts_excluded_paths.sql` (`C6-03`), `V8__agents_checkpoint_schema.sql` (`K0-05`: `agents_checkpoints` schema + `synforge_agents` role), immutability triggers, `FlywayBaselineIT.java` |
 | Backend port contracts & fakes (`C6`/`C7`) | **PARTIALLY IMPLEMENTED** *(contracts/fakes on `origin/dev`)* | `common/port/*.java` (22 files), `common/port/fake/platform/*.java` (14 in-memory fakes), abstract `*ContractTest.java`. Real platform implementations do **not** exist yet |
 | Java domain/runtime services (`task`, `contract`, `orchestration`, `agentclient`, `tools`, `sandbox`, `evidence`, `usage`, `events`, `jobs`, `audit`, `security`) | **NOT IMPLEMENTED** | All ~55 Java files under these packages are 0-byte placeholders |
 | Python agent runtime (`agents/`) | **PARTIALLY IMPLEMENTED** *(scaffold only)* | `agents/app/main.py` is 3 lines (`app = FastAPI(...)`, zero routes); `requirements.txt` has `langchain>=1.3`, `langgraph>=1.2` (no checkpointer or provider SDKs); `graphs/`, `llm/`, `roles/`, `tools/` contain only `.gitkeep` |
@@ -2623,8 +2623,8 @@ Push, installation and background behaviour depend on platform and browser suppo
 | Area | Status | Evidence | Missing Capabilities |
 |---|---|---|---|
 | **Java Backend** | **PARTIALLY IMPLEMENTED** *(SQL/contracts only; runtime `NOT IMPLEMENTED`)* | `V4` defines `task_runs` (`checkpoint jsonb`, `stage`, `head_commit_sha`, `last_seq`), `run_steps`, `tool_calls` (`idempotency_key`, `request_hash`, `response`), `activity_events`. `V5` defines `jobs` (`fence`, `locked_by`, `lease_expires_at`, `attempts`). `origin/dev:common/port/JobQueue.java` & `FakeJobQueue.java` model fences in memory. All runtime classes (`Orchestrator`, `RunJobHandler`, `JobWorker`, `LeaseReaper`, `TaskStateMachine`, `ToolGateway`, `AgentServiceClient`) are **0 bytes**. | Durable `run_checkpoints` table & service; worker `(jobId, fence)` checks on `ActivityLog`/`TaskTransitions` (`C6-04`); actual `JobWorker`/`LeaseReaper`; recovery logic that inspects `tool_calls` & sandbox diff before retrying; provider-independent context snapshot. |
-| **Python Agent Runtime** | **NOT IMPLEMENTED** | `agents/app/main.py` has 3 lines (no endpoints). `agents/requirements.txt` lacks `langgraph-checkpoint-postgres` and any Postgres driver. `CHECKPOINT_DATABASE_URL` in `agents/.env.example` is unused. `contracts/internal.yaml` specifies `thread_id = runId`, `/runs/{runId}/start`, `/runs/{runId}/resume`, and `appliedGuidanceIds`, with no implementation. | LangGraph `StateGraph`; `langgraph-checkpoint-postgres` wired to `langgraph` schema; `thread_id`/`checkpoint_id` persistence; `interrupt`/resume; secret stripping before checkpoint save; rebuilding context from Java `run_checkpoints` on failover. |
-| **Database & Redis** | **PARTIALLY IMPLEMENTED** *(Postgres baseline + `langgraph` schema exist; Redis unused)* | `task_runs.checkpoint jsonb`, `run_steps`, `tool_calls`, `activity_events`, `commits`, `artifacts`, `check_results`, `jobs`, `internal_idempotency_keys` exist in `V4`/`V5`. `V8__agents_checkpoint_schema.sql` (`K0-05`) creates the `langgraph` schema & `synforge_agents` role. No `run_checkpoints` or `llm_provider_transitions` tables exist yet. Redis is only `PING`-checked in `HealthService.java`. | `V9` (`run_checkpoints`, `llm_provider_transitions`, `task_runs` execution-mode columns); retention/cleanup policy for old checkpoints (`D-28`). |
+| **Python Agent Runtime** | **NOT IMPLEMENTED** | `agents/app/main.py` has 3 lines (no endpoints). `agents/requirements.txt` lacks `langgraph-checkpoint-postgres` and any Postgres driver. `CHECKPOINT_DATABASE_URL` in `agents/.env.example` is unused. `contracts/internal.yaml` specifies `thread_id = runId`, `/runs/{runId}/start`, `/runs/{runId}/resume`, and `appliedGuidanceIds`, with no implementation. | LangGraph `StateGraph`; `langgraph-checkpoint-postgres` wired to `agents_checkpoints` schema; `thread_id`/`checkpoint_id` persistence; `interrupt`/resume; secret stripping before checkpoint save; rebuilding context from Java `run_checkpoints` on failover. |
+| **Database & Redis** | **PARTIALLY IMPLEMENTED** *(Postgres baseline + `agents_checkpoints` schema exist; Redis unused)* | `task_runs.checkpoint jsonb`, `run_steps`, `tool_calls`, `activity_events`, `commits`, `artifacts`, `check_results`, `jobs`, `internal_idempotency_keys` exist in `V4`/`V5`. `V8__agents_checkpoint_schema.sql` (`K0-05`) creates the `agents_checkpoints` schema & `synforge_agents` role. No `run_checkpoints` or `llm_provider_transitions` tables exist yet. Redis is only `PING`-checked in `HealthService.java`. | `V9` (`run_checkpoints`, `llm_provider_transitions`, `task_runs` execution-mode columns); retention/cleanup policy for old checkpoints (`D-28`). |
 
 **End-to-End Execution Lifecycle Readiness:**
 1. Start execution → **NOT IMPLEMENTED**
@@ -2639,7 +2639,7 @@ Push, installation and background behaviour depend on platform and browser suppo
 
 | Phase | Objective | Key Components & Owners | Dependencies | Testing & Completion Criteria |
 |---|---|---|---|---|
-| **A — Execution Memory Foundation** | Build durable state, checkpointing, and idempotent recovery before relying on failover | **Kush:** `V9` (`run_checkpoints`, `llm_provider_transitions`, `task_runs`/`usage_records` cols), `JobQueue`/`ActivityLog`/`TaskTransitions` with `fence` (`K0-05` `langgraph` schema + `synforge_agents` already merged). **Piyush:** `agents/graphs/` + `langgraph-checkpoint-postgres`, `/internal/checkpoints`, `tool_calls` replay check. | `contracts-v1` merged | Kill Python worker mid-run & restart → resumes from last verified checkpoint with zero duplicate mutating tool calls; stale worker `fence` rejected; no tokens in checkpoints. |
+| **A — Execution Memory Foundation** | Build durable state, checkpointing, and idempotent recovery before relying on failover | **Kush:** `V9` (`run_checkpoints`, `llm_provider_transitions`, `task_runs`/`usage_records` cols), `JobQueue`/`ActivityLog`/`TaskTransitions` with `fence` (`K0-05` `agents_checkpoints` schema + `synforge_agents` already merged). **Piyush:** `agents/graphs/` + `langgraph-checkpoint-postgres`, `/internal/checkpoints`, `tool_calls` replay check. | `contracts-v1` merged | Kill Python worker mid-run & restart → resumes from last verified checkpoint with zero duplicate mutating tool calls; stale worker `fence` rejected; no tokens in checkpoints. |
 | **B — Common LLM Gateway & BYOK (Primary)** | Ship primary production mode independently of Free Trial | **Piyush:** `agents/llm/` Common Gateway + adapters (`fake`, Anthropic, OpenAI, Gemini) + error taxonomy + schema repair. **Kush:** `ai.synforge.byok` (envelope encryption, CRUD, validate, `ExecutionModeSelector`), OpenAPI `/llm/*`, `usage_records` attribution. **Ayush:** BYOK settings UI (`apps/web/src/features/settings/`). | Phase A (for checkpointed failover) | Invalid BYOK key marks `invalid` & pauses (`BYOK_KEY_INVALID`); plaintext key never appears in API responses, logs, checkpoints, or Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end. |
 | **C — Isolated Free Trial Module** | Add optional SynForge-funded mode without touching BYOK | **Kush:** `V10__free_trial.sql`, `ai.synforge.freetrial` (`@ConditionalOnProperty`), Redis RPM/RPD/concurrency counters, `Resilience4j` health view, ToS-compliant rotation, `/free-trial/status`. **Piyush:** optional `agents/free_trial/` metadata hook (zero duplicate runtime). **Ayush:** optional `features/free-trial/` UI. | Phase B Common Gateway + `D-06` + provider ToS review | Deleting/disabling `freetrial` leaves BYOK 100% green; `429`/timeout rotates cleanly using `run_checkpoints`; Free Trial stops at daily/user cap; BYOK **never** falls back to Free Trial. |
 | **D — Failover E2E & Hardening** | Verify cross-provider continuity & cost controls at ~200–300 user scale | **All:** Chaos tests (kill Provider A mid-task after steps 1–3, switch to Provider B), Redis-down fail-closed test, secret-redaction audit, cost reconciliation. | Phases A–C | Provider A → B failover completes steps 4–6 without restarting 1–3; `llm_provider_transitions` records switch; zero false `"Proven"` on Passport; security scan green. |
@@ -2658,7 +2658,7 @@ Push, installation and background behaviour depend on platform and browser suppo
 3. **BYOK key-encryption backend (`BYOK_KEK_PROVIDER`):** Which KMS/Vault provider will manage master KEKs in staging/production (coupled to hosting choice `D-15`).
 4. **BYOK backup-provider UX:** Whether users may configure a secondary *user-owned* BYOK backup key for automatic failover, or always pause on their primary provider outage.
 5. **Cross-provider model equivalence matrix:** Which `(provider, model)` pairs are approved as compatible failover targets (minimum context window, tool-calling reliability, structured-output support).
-6. **Checkpoint retention period:** How long `run_checkpoints` and `langgraph` rows are retained before pruning (tied to `D-16`).
+6. **Checkpoint retention period:** How long `run_checkpoints` and `agents_checkpoints` rows are retained before pruning (tied to `D-16`).
 
 ---
 

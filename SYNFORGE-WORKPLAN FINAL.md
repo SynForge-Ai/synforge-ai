@@ -70,7 +70,7 @@ Only the owner writes a table. Others read through a port.
 | Writer | Tables |
 |---|---|
 | Kush | users, auth_identities, email_codes, sessions, workspaces, memberships, onboarding_profiles, github_connections, repositories, webhook_deliveries, projects, project_analyses, knowledge_entries, ai_employees, employee_project_access, permission_grants, tasks, task_participants, task_messages, task_state_history, work_contracts, contract_criteria, activity_events, commits, approvals, review_comments, pull_requests, notifications, notification_preferences, push_subscriptions, usage_records, spending_limits, role_templates, jobs, outbox_events, idempotency_keys, internal_idempotency_keys, audit_logs; `workflow_templates` (V1); `[PROPOSED]` `llm_provider_credentials`, `workspace_llm_configs` (`V9`), `free_trial_allocations`, `free_trial_providers` (`V10`, isolated) |
-| LangGraph checkpointer (Python, `langgraph` schema, `synforge_agents` user) | Transient graph state (`thread_id = runId`, pending interrupts); never holds API keys or tokens (§9.10) |
+| LangGraph checkpointer (Python, `agents_checkpoints` schema, `synforge_agents` user) | Transient graph state (`thread_id = runId`, pending interrupts); never holds API keys or tokens (§9.10) |
 | Piyush | run_steps, tool_calls, handoffs, task_findings, check_results, artifacts, trust_passports, passport_items, evidence_links; `node_runs` (V1); `[PROPOSED]` `run_checkpoints`, `llm_provider_transitions` (`V9`) |
 | Split: `task_runs` | Kush inserts the row (incl. immutable `execution_mode`, `funding_source`, `credential_id` `[PROPOSED]`). Piyush alone updates `status`, `stage`, `head_commit_sha`, `checkpoint`, `latest_checkpoint_id`, `active_provider`, `active_model`, `error_code`, timestamps. `ActivityLog` (Kush) alone updates `last_seq` |
 
@@ -174,7 +174,7 @@ The default applies if nothing else is agreed, so no work waits on a discussion.
 | D-25 | BYOK master KEK backend (`BYOK_KEK_PROVIDER`: KMS vs Vault) (§24.5) `[PROPOSED]` | `[TBD]` (linked to hosting `D-15`; `local` rejected outside `local` profile) | Before staging |
 | D-26 | BYOK backup-provider UX: secondary *user-owned* backup key or always pause (§24.5) `[PROPOSED]` | `[TBD]` (BYOK **never** falls back to SynForge keys either way) | Phase 2 (`K2-05`) |
 | D-27 | Approved cross-provider failover equivalence matrix (`provider`, `model` pairs) (§24.5) `[PROPOSED]` | `[TBD]` (must match tool-calling, structured output & context window) | Phase C (`K3-05`) |
-| D-28 | Checkpoint retention period for `run_checkpoints` & `langgraph` rows (§24.5) `[PROPOSED]` | `[TBD]` (linked to `D-16`) | Phase 6 |
+| D-28 | Checkpoint retention period for `run_checkpoints` & `agents_checkpoints` rows (§24.5) `[PROPOSED]` | `[TBD]` (linked to `D-16`) | Phase 6 |
 
 ### Git Discipline
 
