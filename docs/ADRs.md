@@ -47,7 +47,7 @@
 | `ADR-LLM-01` | BYOK primary + isolated Free Trial | BYOK (`ai.synforge.byok`) is the primary production mode. Free Trial (`ai.synforge.freetrial`, `V10__free_trial.sql`, optional `features/free-trial/`) is gated by `SYNFORGE_FREE_TRIAL_ENABLED=false` and must be removable without affecting BYOK. |
 | `ADR-LLM-02` | Hard `NO_SILENT_FALLBACK` invariant | `task_runs.execution_mode` (`byok` / `free_trial`) is immutable at run creation. A `byok` run **never** routes into `freetrial/` or uses SynForge-funded keys. |
 | `ADR-LLM-03` | Single shared Gateway & Runtime | Both modes share `agents/llm/` (Common LLM Gateway + `fake`/Anthropic/OpenAI/Gemini adapters) and `agents/graphs/` (LangGraph runtime). Zero duplicated runtime, state manager, or tool execution. |
-| `ADR-LLM-04` | Dual-layer Execution Memory | Audit confirmed Execution Memory is **not implemented yet** (`DOCUMENTED BUT NOT IMPLEMENTED`). Design: Java PostgreSQL `run_checkpoints` (`V9`) is the durable source of truth; Python `langgraph` schema (`synforge_agents` user, created in `V8__agents_checkpoint_schema.sql`) holds transient graph state; check `tool_calls` before retrying timed-out calls; never store API keys/tokens in checkpoints. |
+| `ADR-LLM-04` | Dual-layer Execution Memory | Audit confirmed Execution Memory is **not implemented yet** (`DOCUMENTED BUT NOT IMPLEMENTED`). Design: Java PostgreSQL `run_checkpoints` (`V9`) is the durable source of truth; Python `agents_checkpoints` schema (`synforge_agents` user, created in `V8__agents_checkpoint_schema.sql`) holds transient graph state; check `tool_calls` before retrying timed-out calls; never store API keys/tokens in checkpoints. |
 
 ### PR #15 (`P0-02`) Additional Confirmations (2026-12-28)
 - `PolicyEngine.Resource`: add nullable `String command` so `run_command` enforces `allowedCommands`.
@@ -60,7 +60,14 @@
 - `D-25`: BYOK master KEK KMS/Vault backend (linked to `D-15`, before staging).
 - `D-26`: BYOK backup-provider UX (secondary user-owned key vs always pause).
 - `D-27`: Approved cross-provider failover equivalence matrix.
-- `D-28`: Checkpoint retention period for `run_checkpoints` & `langgraph` rows (linked to `D-16`).
+- `D-28`: Checkpoint retention period for `run_checkpoints` & `agents_checkpoints` rows (linked to `D-16`).
+
+### PR #25 (`C10`) & Policy Rule Confirmations (2026-12-29)
+- **`C10-01` (PR #25 — `jobId`/`fence`):** **Confirmed.** Java derives `jobId` and `fence` from the run token; Python never receives them.
+- **`C10-02` (PR #25 — server-owned checkpoint fields):** **Confirmed.** Java alone sets commits, changed files, check results, and `verified`; Python cannot self-report them.
+- **`C10-03` (PR #25 — no API key in idempotency replay):** **Confirmed.** Java must **never** store API keys inside `internal_idempotency_keys` when replaying a failover response.
+- **`C10-04` (drafts/briefings error):** **Confirmed.** Drafts and briefings have no run (no failover) and report a bad key as `LLM_UNAVAILABLE` for now *(refine to `BYOK_KEY_INVALID` when `ai.synforge.byok` lands in `K2-05`)*.
+- **`POL_COMMAND_NOT_ALLOWED`:** **Confirmed.** Commands outside a grant's `allowedCommands` are denied with rule ID `POL_COMMAND_NOT_ALLOWED` (add to `policy.yaml` in `K2-02` alongside `POL_DEFAULT_DENY`). Grant path constraints (`allowPaths` / `denyPaths`) should also be enforced deterministically in `K2-02`.
 
 ## Action Items Created From M0 Decisions
 - **Kush:** Add `risks` column (`jsonb NOT NULL DEFAULT '[]'`) to `work_contracts` (`D-12`, done on `dev` `V6`); update `POST /tasks/{id}/approve` to auto-open PR when `pr_enabled=true` (`D-08`, done in `openapi.yaml`); add explicit `POL_DEFAULT_DENY` fallback rule in `policy.yaml` (`C6-02`); add `/llm/*` & `/free-trial/status` endpoints + `BYOK_*`/`FREE_TRIAL_*`/`NO_COMPATIBLE_PROVIDER`/`CHECKPOINT_STALE` error codes to `contracts/openapi.yaml`; implement real `TaskMessages.answer`, `ApprovalRequests.status`, and `(jobId, fence)` checks (`C6-01`, `C6-04`).

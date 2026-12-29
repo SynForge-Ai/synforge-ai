@@ -5,6 +5,8 @@
 - **Status:** IN PROGRESS
 - **Files changed:** `AGENTS.md`, `SYNFORGE-TECHNICAL-ARCHITECTURE FINAL.md`, `SYNFORGE-WORKPLAN FINAL.md`, `docs/ADRs.md`, `docs/M0-Decisions-Summary.pdf`, `docs/devlog/shivam.md`, `.github/workflows/{ci,ai-eval,deploy}.yml`
 - **Work completed:**
+  - Aligned all checkpoint schema references in TA, Workplan, and `docs/ADRs.md` to `agents_checkpoints` (matching merged `V8__agents_checkpoint_schema.sql`).
+  - Confirmed Piyush's PR #25 (`C10`) choices (`jobId`/`fence` from token, Java owns commits/changed files/checks/`verified`, no API key stored in `internal_idempotency_keys`) and `POL_COMMAND_NOT_ALLOWED` (`allowPaths`/`denyPaths` enforcement in `K2-02`).
   - Hardened CI workflows to skip empty/incomplete scaffold placeholders and validated YAML syntax + detection logic locally.
   - Updated Git branching rule (Rule 15) so every member works only on their existing personal branch (`piyush`, `kush`, `ayush`, `shivam`), opening PRs into `dev` and `dev` → protected `main`.
   - Recorded M0 decisions (`D-01`–`D-23`, incl. `D-04` UX PDF audit, `D-05` 3 sandbox images + static Docker/SQL checks, `D-08` Option B auto-open PR, `D-12` Option B `risks` column) and `C6` / PR #15 port review decisions in `docs/ADRs.md`.
