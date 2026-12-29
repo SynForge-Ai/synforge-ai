@@ -2653,7 +2653,7 @@ Push, installation and background behaviour depend on platform and browser suppo
 - **Scope creep on Piyush's track (`MEDIUM`):** Adding Execution Memory + Common Gateway on top of `P0`–`P4` increases load. *Mitigation:* build `fake` + one real adapter first, add remaining adapters incrementally behind the same gateway interface.
 
 ### 24.5 Unresolved Decisions (`[DECISION NEEDED]`)
-1. **`D-06` (due 2026-12-29):** First real LLM provider & models for default integration and Free Trial, plus provider data-retention/training terms.
+1. **`D-06` (deferred to Phase 2 / before `P2-03`):** First real LLM provider & models (choose whichever approved provider key/credits are available), plus provider data-retention/training terms.
 2. **Free Trial budget & eligibility:** Exact `FREE_TRIAL_DAILY_BUDGET_MICRO`, `FREE_TRIAL_PER_USER_BUDGET_MICRO`, `expires_at`, and abuse-prevention rules (e.g., verified email/GitHub account required before trial).
 3. **BYOK key-encryption backend (`BYOK_KEK_PROVIDER`):** Which KMS/Vault provider will manage master KEKs in staging/production (coupled to hosting choice `D-15`).
 4. **BYOK backup-provider UX:** Whether users may configure a secondary *user-owned* BYOK backup key for automatic failover, or always pause on their primary provider outage.

@@ -152,7 +152,7 @@ The default applies if nothing else is agreed, so no work waits on a discussion.
 | D-03 | Parallel agents and workflows | **Resolved by the Reference:** V1 (§17.1), Phase 7 | — |
 | D-04 | Compare this plan with the UX document | **Checked (Done):** core UX covered; 4 minor deferred/UI checks logged in `docs/ADRs.md` | M0 (Done) |
 | D-05 | Supported project stacks (A6, `[TBD]`) | **Decided:** 3 images — Node.js (JS/TS/React/Next.js/Node), Java/Maven (Spring Boot), Python (FastAPI) + static Docker/SQL checks; live DB containers deferred | Phase 1 (Done) |
-| D-06 | LLM provider, models, data terms | **Pending (by 2026-12-29):** `fake` until decided before `P2-03` | Before P2-03 starts |
+| D-06 | LLM provider, models, data terms | **Deferred to Phase 2:** choose whichever approved provider key is available before `P2-03` (`fake` stays on meanwhile) | Before P2-03 starts |
 | D-07 | §11.1 sends workspace in `X-Workspace-Id`, but browser `EventSource` (§2) cannot set headers | **Accepted:** SSE URLs take `?workspaceId=`, checked against membership | M0 (Done) |
 | D-08 | §3.4 opens a PR on approval; §11 has a separate `POST /pull-request` | **Decided (Option B):** `POST /tasks/{id}/approve` auto-opens PR when `pr_enabled=true` (patch download if `false`); keep `/pull-request` for retry | M0 (Done) |
 | D-09 | §19.C shows participants in the contract; the §9.4 draft schema has none | **Accepted (Option A):** Store `plan.participants`, include in hash, mirror to `task_participants` | M0 (Done) |
