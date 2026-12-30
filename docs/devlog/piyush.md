@@ -1,3 +1,38 @@
+## 2026-12-30
+- **Phase / task:** Phase 1 / P1-05 Java and Python connection
+- **Status:** IN REVIEW (security change and one port gap need Shivam, see Issues)
+- **Files changed:** `server/src/main/java/ai/synforge/agentclient/**` and its tests; `agents/app/{tokens,errors,platform,main}.py`; `agents/tests/{test_tokens,test_platform}.py`; `agents/.env.example`; `docs/devlog/piyush.md`
+- **Work completed:** Java can call all four routes of the agent service. Python can call `/internal/budget/reserve`, `/internal/budget/settle` and `/internal/events`, each with a token and an idempotency key. Tokens are tied to one run, draft or briefing and expire. Python can check a token but cannot create one, and cannot see the workspace, job or fence. Agent text is redacted before it is stored.
+- **Tests performed:** `cd server && ./mvnw package`: 217 run, 0 failures. `cd agents && pytest -q`: 136 passed. Messages of both sides are checked against `contracts/internal.yaml`, and one fixed token is checked in both languages. Started the server with PostgreSQL: a bad token from the Python client gets 401.
+- **Issues:**
+  1. **Shivam (security, contract change):** `BudgetService.settle` takes only a reservation ID, so a run could settle the reservation of another run or workspace if it knew the ID. It needs the scope as well.
+  2. **Shivam (contract change):** `ContractDrafter.DraftRequest` has no workspace ID and no model settings, but C10 needs both. Needed for P2-02.
+  3. **Shivam (review):** `/internal/**` has its own security chain in `agentclient/InternalSecurityConfig`, and the token format is proposed.
+  4. **Kush:** add `AGENT_TOKEN_SECRET` (server only) and `AGENT_SHARED_SECRET` (server and agents) to `.env.example` and compose. At least 32 characters and different. Outside profiles `local` and `ci` the server does not start without them. nginx must not expose `/internal`.
+  5. Not built: `/internal/tools` (P3-03), checkpoints and failover (P3-07). The events `handoff.created`, `finding.raised` and `graph.stopped` get 409 until something handles them. Real models have no price yet, so they are refused (D-06).
+- **Next steps:** Shivam reviews. Then P1-02 once the runner API is approved.
+- **Hours spent / remaining estimate:** <fill in>
+
+## 2026-12-30
+- **Phase / task:** Phase 1 / P1-04 model layer
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `agents/llm/{__init__,config,errors,fake,gateway}.py`; `agents/tests/test_llm_gateway.py`; `agents/requirements.txt`; `docs/devlog/piyush.md`
+- **Work completed:** One gateway for all model calls: timeout, limited retries with backoff, checked answers and tool calls, and exactly one repair of an unusable answer. Answers that were cut off never run a tool. Provider errors become one set of categories and never contain the key or the provider's message. A fake model plays back recorded replies.
+- **Tests performed:** `cd agents && pytest -q`: 136 passed (38 for the gateway).
+- **Issues:** Only the fake model works. Budget calls and redaction before sending follow in P2-03, real providers in P2-04. Reference 8.1 says 3 retries, section 5 says `LLM_MAX_RETRIES=2`; section 5 is used.
+- **Next steps:** P2-02 and P2-03 build on it.
+- **Hours spent / remaining estimate:** <fill in>
+
+## 2026-12-30
+- **Phase / task:** Phase 1 / P1-01 runner: command execution and limits
+- **Status:** IN PROGRESS (API and registry proxy need answers, see Issues)
+- **Files changed:** `runner/pom.xml`; `runner/API-PROPOSAL.md`; `runner/src/main/java/ai/synforge/runner/{ExecService,OutputLimiter,SandboxLimits,SandboxException}.java`; `runner/src/main/resources/application.yml`; `runner/src/test/java/ai/synforge/runner/{ExecServiceIT,OutputLimiterTest,SandboxLimitsTest}.java`; `runner/src/test/resources/junit-platform.properties`; `docs/devlog/piyush.md`
+- **Work completed:** The runner can create a sandbox, run a command in it and destroy it. Sandboxes are non-root and read-only, have no capabilities or network, and have CPU, memory, process and disk limits. After every command all its processes are killed; if that cannot be confirmed, the sandbox is destroyed. Output is capped, keeping the start and the end. A sandbox removes itself after its maximum lifetime, even if the runner has crashed.
+- **Tests performed:** `cd runner && ./mvnw verify`: 29 run, 0 failures (14 unit tests, 15 with real containers on Docker 29.2.1 and `runc`). Covers timeout, background processes, fork bomb, full disk, memory, blocked network and metadata address, and no runner environment in the sandbox.
+- **Issues:** No contract defines the runner API or the limit values, so both are proposed in `runner/API-PROPOSAL.md` for Shivam. Kush: which registry proxy will `infra/` provide? Without it, dependency downloads fail. Not tested on gVisor (P6-01). `SandboxController`, upload and diff are not built.
+- **Next steps:** Shivam reviews the proposal; then build the controller, upload and diff. Meanwhile P1-04 or P1-05.
+- **Hours spent / remaining estimate:** <fill in>
+
 ## 2026-12-28
 - **Phase / task:** M0 / P0-04 follow-up: C10 additions for BYOK and Execution Memory (Reference 9.9, 9.10)
 - **Status:** IN REVIEW (needs Shivam's approval; label `contract-change`)
