@@ -19,6 +19,17 @@ management:
 
 synforge:
   sandbox-runtime: ${SANDBOX_RUNTIME:}
+  # Proposed values: the Reference requires these limits but gives no numbers.
+  sandbox:
+    cpus: 2
+    memory: 4GB
+    pids: 512
+    workspace: 1GB
+    home: 1GB
+    tmp: 256MB
+    max-output: 256KB
+    max-timeout: 10m
+    max-lifetime: 2h
 
 ---
 spring:
