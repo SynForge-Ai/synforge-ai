@@ -306,7 +306,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | Phase | Status | Gate date | Notes |
 |---|---|---|---|
 | 0 | COMPLETE | 2026-12-30 | `contracts-v1` tagged on `main` (`c9b8043`, PR #32 from `dev` `48657a6`). All C1–C10 contracts, `V1`–`V8`, BYOK/Free Trial OpenAPI (PR #29), and generated web types (PR #31) merged. Follow-up: `S0-01`/`S0-02` (`CODEOWNERS`, PR template, `check-ownership.sh`, branch protection). |
-| 1 | NOT STARTED | | |
+| 1 | IN PROGRESS | | Unlocked by `contracts-v1` (`2026-12-30`). Team may start `P1-01`–`P1-05`, `K1-01`–`K1-05`, `A1-01`–`A1-04`. |
 | 2 | NOT STARTED | | |
 | 3 | NOT STARTED | | |
 | 4 | NOT STARTED | | |
@@ -403,7 +403,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 ### MILESTONE 1 — Phase 1: Core Platform
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (started 2026-12-30, unlocked by `contracts-v1`)
 **Objective:** a person can sign in, connect a repository and understand it.
 **Product outcome:** Start Free → sign-in → onboarding → GitHub → project briefing.
 **Features:** three sign-in methods, sessions, CSRF, workspaces, skippable onboarding, GitHub App install and revoke, webhooks, repository picker, sample project, analysis, app shell and navigation.
