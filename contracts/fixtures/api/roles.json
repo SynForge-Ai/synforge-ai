@@ -1,0 +1,70 @@
+{
+  "items": [
+    {
+      "key": "software_engineer",
+      "version": 1,
+      "title": "AI Software Engineer",
+      "skills": ["implement features", "fix bugs", "write tests", "refactor"],
+      "limitations": ["cannot merge", "cannot deploy", "cannot read secrets", "supported stacks only"],
+      "taskTypes": ["feature", "bugfix", "tests"],
+      "tools": ["list_files", "read_file", "search_code", "apply_patch", "run_command", "install_dependencies", "git_diff", "ask_user", "report_done"],
+      "limits": { "maxSteps": 80, "maxFixRounds": 3, "maxRunMinutes": 60 },
+      "enabled": true
+    },
+    {
+      "key": "bug_hunter",
+      "version": 1,
+      "title": "AI Bug Hunter",
+      "skills": ["reproduce bugs", "trace root causes", "write regression tests"],
+      "limitations": ["test paths only", "cannot merge", "cannot read secrets"],
+      "taskTypes": ["bugfix", "tests"],
+      "tools": ["list_files", "read_file", "search_code", "apply_patch", "run_command", "git_diff", "ask_user", "report_done"],
+      "limits": { "maxSteps": 60, "maxFixRounds": 3, "maxRunMinutes": 45 },
+      "enabled": true
+    },
+    {
+      "key": "qa",
+      "version": 1,
+      "title": "AI QA Engineer",
+      "skills": ["write unit tests", "write integration tests", "verify acceptance criteria"],
+      "limitations": ["test paths only", "cannot merge", "cannot read secrets"],
+      "taskTypes": ["tests", "feature", "bugfix"],
+      "tools": ["list_files", "read_file", "search_code", "apply_patch", "run_command", "git_diff", "ask_user", "report_done"],
+      "limits": { "maxSteps": 60, "maxFixRounds": 3, "maxRunMinutes": 45 },
+      "enabled": true
+    },
+    {
+      "key": "security",
+      "version": 1,
+      "title": "AI Security Reviewer",
+      "skills": ["flag risky patterns", "detect exposed secrets", "review diffs"],
+      "limitations": ["read and scan only", "cannot edit files", "cannot merge"],
+      "taskTypes": ["feature", "bugfix"],
+      "tools": ["list_files", "read_file", "search_code", "git_diff", "run_scan", "ask_user", "report_done"],
+      "limits": { "maxSteps": 40, "maxFixRounds": 3, "maxRunMinutes": 30 },
+      "enabled": true
+    },
+    {
+      "key": "devops",
+      "version": 1,
+      "title": "AI DevOps Engineer",
+      "skills": ["inspect CI logs", "reproduce build failures", "fix build configuration"],
+      "limitations": ["cannot edit .github/workflows", "cannot deploy", "cannot merge"],
+      "taskTypes": ["bugfix"],
+      "tools": ["list_files", "read_file", "search_code", "read_ci_logs", "apply_patch", "run_command", "git_diff", "ask_user", "report_done"],
+      "limits": { "maxSteps": 60, "maxFixRounds": 3, "maxRunMinutes": 45 },
+      "enabled": true
+    },
+    {
+      "key": "docs",
+      "version": 1,
+      "title": "AI Documentation Engineer",
+      "skills": ["update READMEs", "document APIs", "sync technical guides"],
+      "limitations": ["docs paths only", "cannot execute commands", "cannot merge"],
+      "taskTypes": ["docs"],
+      "tools": ["list_files", "read_file", "search_code", "apply_patch", "git_diff", "ask_user", "report_done"],
+      "limits": { "maxSteps": 40, "maxFixRounds": 2, "maxRunMinutes": 30 },
+      "enabled": true
+    }
+  ]
+}

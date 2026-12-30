@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "purpose": "default",
+      "credentialId": "01940000-0000-7000-8000-000000000801",
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-5",
+      "modePreference": "byok_only",
+      "updatedAt": "2026-12-30T06:00:00Z"
+    }
+  ]
+}

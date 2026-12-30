@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synforge.ai/contracts/llm/final-report.schema.json",
+  "title": "SynForge agent final report",
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "filesChanged": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "path",
+          "why"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "criteriaClaims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "criterionPosition": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "testName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Only for criteria checked by a test"
+          }
+        },
+        "required": [
+          "criterionPosition",
+          "claim"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "openConcerns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "filesChanged",
+    "criteriaClaims",
+    "openConcerns"
+  ],
+  "additionalProperties": false
+}

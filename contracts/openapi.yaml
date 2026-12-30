@@ -1,0 +1,4154 @@
+openapi: 3.1.0
+info:
+  title: SynForge AI Platform API
+  version: 0.1.0
+  description: |
+    Contract C1. STATUS: PROPOSED (pending Shivam approval and `contracts-v1` tag).
+
+    Conventions (Architecture section 11.1, AGENTS.md rule 13):
+    - Base path `/api/v1`, camelCase JSON, UUIDv7 IDs, UTC ISO-8601 timestamps, money as integer micro-USD.
+    - Cursor pagination uses `?limit=50&cursor=...` returning `{items, nextCursor}`.
+    - Workspace-scoped endpoints read `X-Workspace-Id` (checked against membership); SSE endpoints
+      take `?workspaceId=` instead because browser `EventSource` cannot send custom headers (D-07).
+    - State-changing endpoints require `X-CSRF-Token`; endpoints that start work, spend or decide
+      also require `Idempotency-Key`.
+    - Every endpoint may return the standard error envelope (`400`, `401`, `403`, `404`, `429`, `500`).
+    - `/push/subscriptions` is marked `[V1]` and is not implemented in MVP.
+    - Fields marked "Untrusted" carry repository, command or agent text (data, never instructions).
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local API server (`api` profile)
+tags:
+  - name: auth
+    description: Authentication, current user, onboarding, workspaces, and account deletion
+  - name: github-projects
+    description: GitHub App integration, webhooks, repositories, projects, and briefings
+  - name: employees
+    description: Role catalogue, hiring, First-Day Experience, permissions, and spending limits
+  - name: tasks-runs
+    description: Tasks, messages, Work Contracts, execution, run timeline, and SSE streams
+  - name: collaboration-control
+    description: Collaboration hand-offs, findings, Control Room, Today dashboard, and Work area
+  - name: trust-review
+    description: Trust Passports, diff review, approvals, pull requests, and merges
+  - name: workspace-ops
+    description: Notifications, push subscriptions [V1], knowledge, usage, settings, audit logs, and health probes
+  - name: llm
+    description: BYOK provider catalogue, credentials, workspace LLM configuration, and optional Free Trial status
+
+paths:
+  # ==========================================================================
+  # Authentication, users and workspaces
+  # ==========================================================================
+  /auth/{provider}/start:
+    get:
+      tags: [auth]
+      operationId: startOAuth
+      summary: Begin GitHub or Google OAuth sign-in
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { enum: [github, google] }
+        - name: next
+          in: query
+          required: false
+          description: Relative same-origin path to redirect to after sign-in
+          schema: { type: string, maxLength: 500 }
+      responses:
+        '302':
+          description: Redirect to OAuth provider authorization page
+          headers:
+            Location: { schema: { type: string, format: uri } }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /auth/{provider}/callback:
+    get:
+      tags: [auth]
+      operationId: completeOAuth
+      summary: Finish GitHub or Google OAuth sign-in and issue session cookie
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { enum: [github, google] }
+        - name: code
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/NonEmptyText' }
+        - name: state
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/NonEmptyText' }
+      responses:
+        '302':
+          description: Redirect to app with HttpOnly session cookie set
+          headers:
+            Location: { schema: { type: string } }
+            Set-Cookie: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /auth/email/request:
+    post:
+      tags: [auth]
+      operationId: requestEmailCode
+      summary: Send a one-time email sign-in code
+      description: Returns the same 202 response whether or not the email is already registered.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailCodeRequest' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusMessage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /auth/email/verify:
+    post:
+      tags: [auth]
+      operationId: verifyEmailCode
+      summary: Verify a one-time email code and start a session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailCodeVerifyRequest' }
+      responses:
+        '200':
+          description: Signed in; HttpOnly session cookie set
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthUserResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Revoke the current session
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      responses:
+        '204': { description: Signed out }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: Get current user, workspaces, and onboarding state
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Current user context
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [auth]
+      operationId: updateMe
+      summary: Update current user profile
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeRequest' }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthUserResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /onboarding:
+    patch:
+      tags: [auth]
+      operationId: updateOnboarding
+      summary: Save or skip onboarding answers
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnboardingUpdateRequest' }
+      responses:
+        '200':
+          description: Updated onboarding profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnboardingProfile' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /workspaces:
+    get:
+      tags: [auth]
+      operationId: listWorkspaces
+      summary: List workspaces the current user belongs to
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated workspaces
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspacePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [auth]
+      operationId: createWorkspace
+      summary: Create a workspace
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateWorkspaceRequest' }
+      responses:
+        '201':
+          description: Workspace created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /workspaces/{id}/members:
+    get:
+      tags: [auth]
+      operationId: listWorkspaceMembers
+      summary: List workspace members
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated members
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceMemberPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /account:
+    delete:
+      tags: [auth]
+      operationId: deleteAccount
+      summary: Request account deletion (requires recent sign-in)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '202':
+          description: Deletion scheduled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusMessage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # ==========================================================================
+  # GitHub and projects
+  # ==========================================================================
+  /github/install:
+    get:
+      tags: [github-projects]
+      operationId: getGitHubInstallUrl
+      summary: Explain requested GitHub App permissions and return install URL
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Permissions explainer and install URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GitHubInstallResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /github/callback:
+    get:
+      tags: [github-projects]
+      operationId: completeGitHubInstall
+      summary: Record GitHub App installation callback
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: installation_id
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: state
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/NonEmptyText' }
+      responses:
+        '302':
+          description: Redirect back to repository picker
+          headers:
+            Location: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /github/connection:
+    get:
+      tags: [github-projects]
+      operationId: getGitHubConnection
+      summary: Get GitHub App connection status for the workspace
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Connection status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GitHubConnectionResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [github-projects]
+      operationId: revokeGitHubConnection
+      summary: Revoke GitHub App connection and stop affected runs
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '204': { description: Connection revoked }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /webhooks/github:
+    post:
+      tags: [github-projects]
+      operationId: receiveGitHubWebhook
+      summary: Receive signed GitHub App webhooks
+      security: [{ githubHmac: [] }]
+      parameters:
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema: { $ref: '#/components/schemas/NonEmptyText' }
+        - name: X-GitHub-Delivery
+          in: header
+          required: true
+          schema: { $ref: '#/components/schemas/NonEmptyText' }
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema: { type: string, pattern: '^sha256=[a-fA-F0-9]{64}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GitHubWebhookPayload' }
+      responses:
+        '202':
+          description: Stored for asynchronous processing (duplicates ignored)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusMessage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /repositories:
+    get:
+      tags: [github-projects]
+      operationId: listRepositories
+      summary: List repositories granted to the GitHub App installation
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated repositories
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RepositoryPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /projects:
+    get:
+      tags: [github-projects]
+      operationId: listProjects
+      summary: List projects in the workspace
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated projects
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [github-projects]
+      operationId: createProject
+      summary: Create a project from a granted repository or the sample repository and queue analysis
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProjectRequest' }
+      responses:
+        '201':
+          description: Project created and analysis queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectCreatedResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /projects/{id}:
+    get:
+      tags: [github-projects]
+      operationId: getProject
+      summary: Get project details including health, permissions, and active rules
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Project detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [github-projects]
+      operationId: updateProject
+      summary: Update project build/test commands or pull request setting
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProjectRequest' }
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /projects/{id}/analyze:
+    post:
+      tags: [github-projects]
+      operationId: analyzeProject
+      summary: Re-run repository analysis for a project
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Analysis queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalysisAcceptedResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /projects/{id}/briefing:
+    get:
+      tags: [github-projects]
+      operationId: getProjectBriefing
+      summary: Get latest analysis briefing and limitations for a project
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Latest project briefing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectBriefingResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # ==========================================================================
+  # AI employees, First-Day Experience, permissions
+  # ==========================================================================
+  /roles:
+    get:
+      tags: [employees]
+      operationId: listRoles
+      summary: List available AI employee role templates
+      security: []
+      responses:
+        '200':
+          description: Role catalogue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleListResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /employees:
+    get:
+      tags: [employees]
+      operationId: listEmployees
+      summary: List hired AI employees in the workspace
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/EmployeeStatus' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated employees
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmployeePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [employees]
+      operationId: hireEmployee
+      summary: Hire an AI employee (starts in `first_day` with no permissions granted)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HireEmployeeRequest' }
+      responses:
+        '201':
+          description: Employee hired
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Employee' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /employees/{id}:
+    get:
+      tags: [employees]
+      operationId: getEmployee
+      summary: Get an AI employee profile and track record stats
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Employee detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmployeeDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [employees]
+      operationId: updateEmployee
+      summary: Rename, pause or resume an AI employee
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEmployeeRequest' }
+      responses:
+        '200':
+          description: Updated employee
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Employee' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [employees]
+      operationId: removeEmployee
+      summary: Remove an AI employee while retaining history
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '204': { description: Removed }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /employees/{id}/first-day:
+    get:
+      tags: [employees]
+      operationId: getFirstDay
+      summary: Get First-Day onboarding state, role introduction, and readiness checks
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: First-Day state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FirstDayResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /employees/{id}/first-day/demo:
+    post:
+      tags: [employees]
+      operationId: startFirstDayDemo
+      summary: Start the safe First-Day demo task on a sample project (platform-paid, temporary run-scoped grant)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Demo task and drafted contract created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FirstDayDemoResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /employees/{id}/first-day/complete:
+    post:
+      tags: [employees]
+      operationId: completeFirstDay
+      summary: Save initial project access, capabilities, and spending limit to finish First-Day setup
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompleteFirstDayRequest' }
+      responses:
+        '200':
+          description: Employee activated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Employee' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /employees/{id}/permissions:
+    get:
+      tags: [employees]
+      operationId: getEmployeePermissions
+      summary: List active permission grants for an AI employee
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Active permission grants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PermissionGrantsResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [employees]
+      operationId: replaceEmployeePermissions
+      summary: Replace permission grants for an AI employee
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePermissionsRequest' }
+      responses:
+        '200':
+          description: Updated permission grants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PermissionGrantsResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /employees/{id}/limit:
+    put:
+      tags: [employees]
+      operationId: setEmployeeLimit
+      summary: Set or update an AI employee spending limit (`confirm=true` required when raising)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetLimitRequest' }
+      responses:
+        '200':
+          description: Updated spending limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpendingLimit' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # ==========================================================================
+  # Tasks, contracts, execution, timeline, and SSE streams
+  # ==========================================================================
+  /tasks:
+    post:
+      tags: [tasks-runs]
+      operationId: createTask
+      summary: Create a draft task
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskRequest' }
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskCreatedResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    get:
+      tags: [tasks-runs]
+      operationId: listTasks
+      summary: List tasks in the workspace
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: state
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/TaskState' }
+        - name: projectId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated tasks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}:
+    get:
+      tags: [tasks-runs]
+      operationId: getTask
+      summary: Get task detail (includes `currentRunId` per D-13)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Task detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/messages:
+    get:
+      tags: [tasks-runs]
+      operationId: listTaskMessages
+      summary: List task thread messages (questions, answers, guidance, notes)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated task messages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskMessagePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [tasks-runs]
+      operationId: postTaskMessage
+      summary: Post an answer, guidance or note to an active task
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskMessageRequest' }
+      responses:
+        '201':
+          description: Message created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskMessage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/pause:
+    post:
+      tags: [tasks-runs]
+      operationId: pauseTask
+      summary: Pause a queued or running task
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Pause accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/resume:
+    post:
+      tags: [tasks-runs]
+      operationId: resumeTask
+      summary: Resume a paused task
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Resume accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/cancel:
+    post:
+      tags: [tasks-runs]
+      operationId: cancelTask
+      summary: Cancel a non-terminal task
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '202':
+          description: Cancellation accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/contract:
+    post:
+      tags: [tasks-runs]
+      operationId: generateContract
+      summary: Generate or revise a Work Contract draft
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateContractRequest' }
+      responses:
+        '202':
+          description: Contract drafting job queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusMessage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+    get:
+      tags: [tasks-runs]
+      operationId: getTaskContract
+      summary: Get current Work Contract version (or specific `?version=`) and version history
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: version
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Contract and version history
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskContractResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /contracts/{id}:
+    patch:
+      tags: [tasks-runs]
+      operationId: editContract
+      summary: Edit a non-approved contract, creating a new version
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EditContractRequest' }
+      responses:
+        '200':
+          description: New contract version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkContract' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /contracts/{id}/approve:
+    post:
+      tags: [tasks-runs]
+      operationId: approveContract
+      summary: Approve the latest Work Contract by version and content hash (queues run automatically)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApproveContractRequest' }
+      responses:
+        '200':
+          description: Contract approved and run queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApproveContractResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /contracts/{id}/reject:
+    post:
+      tags: [tasks-runs]
+      operationId: rejectContract
+      summary: Reject a proposed Work Contract
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentRequest' }
+      responses:
+        '200':
+          description: Contract rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkContract' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/execute:
+    post:
+      tags: [tasks-runs]
+      operationId: executeTask
+      summary: Queue a run for a task with an approved Work Contract (idempotent; returns existing active run)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Run queued or existing active run returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunAcceptedResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /runs/{id}:
+    get:
+      tags: [tasks-runs]
+      operationId: getRun
+      summary: Get run status, stage statuses, and cost
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Run status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /runs/{id}/events:
+    get:
+      tags: [tasks-runs]
+      operationId: getRunEvents
+      summary: Replay ordered run activity events after `seq`
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: after
+          in: query
+          required: false
+          description: Return events with seq strictly greater than this value
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Ordered run events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunEventsResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /runs/{id}/stream:
+    get:
+      tags: [tasks-runs]
+      operationId: streamRunEvents
+      summary: Live SSE stream for one run timeline (D-07)
+      description: |
+        Uses `?workspaceId=` because browser `EventSource` cannot send `X-Workspace-Id`.
+        Replays events after `Last-Event-ID` before switching to live updates; heartbeat every 15 s.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdQuery'
+        - $ref: '#/components/parameters/LastEventId'
+      responses:
+        '200':
+          description: 'Server-Sent Events stream (`event: activity`, JSON data matching `contracts/events/activity.schema.json`)'
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /stream:
+    get:
+      tags: [tasks-runs]
+      operationId: streamWorkspaceEvents
+      summary: Live SSE stream for workspace events (D-07)
+      description: |
+        Uses `?workspaceId=` because browser `EventSource` cannot send `X-Workspace-Id`.
+        Carries workspace invalidation signals (`task.state_changed`, `contract.ready`,
+        `passport.issued`, `review.decided`, `notification.created`, `employee.status_changed`,
+        plus `handoff.created`, `finding.raised`, `permission.requested`, `budget.warning`).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdQuery'
+        - $ref: '#/components/parameters/LastEventId'
+      responses:
+        '200':
+          description: 'Server-Sent Events stream (`event: activity`, JSON data matching `contracts/events/activity.schema.json`)'
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # ==========================================================================
+  # Collaboration, Control Room, dashboard
+  # ==========================================================================
+  /tasks/{id}/collaboration:
+    get:
+      tags: [collaboration-control]
+      operationId: getTaskCollaboration
+      summary: Get task participants and collaboration hand-offs
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Participants and hand-offs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollaborationResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/findings:
+    get:
+      tags: [collaboration-control]
+      operationId: getTaskFindings
+      summary: List findings raised on a task
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Task findings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FindingsResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /findings/{id}/resolve:
+    post:
+      tags: [collaboration-control]
+      operationId: resolveFinding
+      summary: Accept risk or trigger retry on a finding
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveFindingRequest' }
+      responses:
+        '200':
+          description: Updated finding
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Finding' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /control-room/snapshot:
+    get:
+      tags: [collaboration-control]
+      operationId: getControlRoomSnapshot
+      summary: Get live Control Room overview snapshot
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Control Room snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlRoomSnapshot' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /control-room/stop-all:
+    post:
+      tags: [collaboration-control]
+      operationId: stopAllWorkspaceWork
+      summary: Emergency stop for all jobs and active runs in the workspace
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '202':
+          description: Emergency stop activated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StopAllResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /control-room/resume:
+    post:
+      tags: [collaboration-control]
+      operationId: resumeWorkspaceWork
+      summary: Clear workspace emergency stop flag
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204': { description: Stop cleared }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /dashboard/today:
+    get:
+      tags: [collaboration-control]
+      operationId: getTodayDashboard
+      summary: Get Today attention items
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Today summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodayDashboardResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /work:
+    get:
+      tags: [collaboration-control]
+      operationId: getWorkArea
+      summary: Get unified Work area (tasks, active runs, and pending reviews)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: state
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/TaskState' }
+        - name: projectId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: section
+          in: query
+          required: false
+          schema: { enum: [all, tasks, runs, reviews] }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Work area listing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkAreaResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # ==========================================================================
+  # Trust Passport, review, approvals
+  # ==========================================================================
+  /tasks/{id}/passport:
+    get:
+      tags: [trust-review]
+      operationId: getTaskPassport
+      summary: Get Trust Passport for a task (latest or specific `?version=`)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: version
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Trust Passport wrapper and signed document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrustPassportResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /passports/{id}/evidence/{artifactId}:
+    get:
+      tags: [trust-review]
+      operationId: getPassportEvidence
+      summary: Redirect to a short-lived signed URL for an artifact linked to the Passport
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: artifactId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '302':
+          description: Short-lived signed URL redirect (served as attachment)
+          headers:
+            Location: { schema: { type: string, format: uri } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /passports/{id}/verify:
+    get:
+      tags: [trust-review]
+      operationId: verifyPassport
+      summary: Recompute Passport hash, Ed25519 signature, and artifact hashes
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Integrity verification result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassportVerifyResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /trust/employees:
+    get:
+      tags: [trust-review]
+      operationId: listEmployeeTrackRecords
+      summary: Get per-employee Trust track records (demo tasks excluded)
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Employee track records
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrustEmployeesResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/result:
+    get:
+      tags: [trust-review]
+      operationId: getTaskResult
+      summary: Get result summary, changed files, checks, warnings, and optional `patchUrl` (D-13)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+      responses:
+        '200':
+          description: Task result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskResultResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/approve:
+    post:
+      tags: [trust-review]
+      operationId: approveTaskResult
+      summary: Approve the current task result (auto-opens PR when pr_enabled=true per D-08)
+      description: |
+        Bound to `headSha`, `passportVersion`, and unverified acknowledgement.
+        When the project has `prEnabled=true`, approval automatically queues pushing the branch
+        and opening a GitHub pull request (`D-08`, Option B). When `prEnabled=false`, the patch
+        is downloadable via `patchUrl` on `GET /tasks/{id}/result` (`D-13`).
+        Merge still requires an explicit human action on `POST /pull-requests/{id}/merge`.
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApproveResultRequest' }
+      responses:
+        '200':
+          description: Result approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskStateResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/request-changes:
+    post:
+      tags: [trust-review]
+      operationId: requestTaskChanges
+      summary: Send a task result back for changes with optional inline review comments
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestChangesRequest' }
+      responses:
+        '200':
+          description: Changes requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskStateResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/reject:
+    post:
+      tags: [trust-review]
+      operationId: rejectTaskResult
+      summary: Reject a task result (branch discarded, record retained)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentRequest' }
+      responses:
+        '200':
+          description: Result rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskStateResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /tasks/{id}/pull-request:
+    post:
+      tags: [trust-review]
+      operationId: openPullRequest
+      summary: Manually retry opening a GitHub pull request if auto-creation after approval failed (D-08)
+      description: |
+        Result approval already queues pull request creation when `prEnabled=true` (`D-08`, Option B).
+        Use this endpoint only to retry after a GitHub failure.
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Pull request creation queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PullRequestAcceptedResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /pull-requests/{id}/merge:
+    post:
+      tags: [trust-review]
+      operationId: mergePullRequest
+      summary: Merge an open pull request using the signed-in human's verified GitHub authority
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MergePullRequestRequest' }
+      responses:
+        '200':
+          description: Pull request merged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PullRequest' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /approvals:
+    get:
+      tags: [trust-review]
+      operationId: listApprovals
+      summary: List approval records (defaults to pending)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/ApprovalStatus' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated approvals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /approvals/{id}/decide:
+    post:
+      tags: [trust-review]
+      operationId: decideApproval
+      summary: Decide a pending permission or budget approval
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecideApprovalRequest' }
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Approval' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # ==========================================================================
+  # Notifications, knowledge, usage, settings, audit logs, health
+  # ==========================================================================
+  /notifications:
+    get:
+      tags: [workspace-ops]
+      operationId: listNotifications
+      summary: List notifications for the signed-in user
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: unread
+          in: query
+          required: false
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Notifications and unread count
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationsResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /notifications/{id}/read:
+    post:
+      tags: [workspace-ops]
+      operationId: markNotificationRead
+      summary: Mark a notification as read
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Marked read }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /notifications/preferences:
+    put:
+      tags: [workspace-ops]
+      operationId: updateNotificationPreferences
+      summary: Replace notification channel preferences
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationPreferencesRequest' }
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreferencesResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /push/subscriptions:
+    post:
+      tags: [workspace-ops]
+      operationId: createPushSubscription
+      summary: '[V1] Register a Web Push subscription (not built in MVP)'
+      description: Reserved for Phase 7 (K7-03). Not implemented in MVP.
+      x-synforge-release: V1
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushSubscriptionRequest' }
+      responses:
+        '201':
+          description: Subscription created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushSubscription' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [workspace-ops]
+      operationId: deletePushSubscription
+      summary: '[V1] Remove a Web Push subscription (not built in MVP)'
+      description: Reserved for Phase 7 (K7-03). Not implemented in MVP.
+      x-synforge-release: V1
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeletePushSubscriptionRequest' }
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /projects/{id}/knowledge:
+    get:
+      tags: [workspace-ops]
+      operationId: listProjectKnowledge
+      summary: List project knowledge entries (rules, decisions, shared info)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: kind
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/KnowledgeKind' }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/KnowledgeStatus' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated knowledge entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [workspace-ops]
+      operationId: createProjectKnowledge
+      summary: Create a project knowledge entry
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateKnowledgeRequest' }
+      responses:
+        '201':
+          description: Entry created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeEntry' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /knowledge/{id}:
+    patch:
+      tags: [workspace-ops]
+      operationId: updateKnowledge
+      summary: Update a knowledge entry
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateKnowledgeRequest' }
+      responses:
+        '200':
+          description: Updated entry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeEntry' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [workspace-ops]
+      operationId: deleteKnowledge
+      summary: Archive or delete a knowledge entry
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /usage:
+    get:
+      tags: [workspace-ops]
+      operationId: getUsage
+      summary: Get workspace spending and usage totals (range <= 1 year)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: employeeId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Usage summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsageResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /settings:
+    get:
+      tags: [workspace-ops]
+      operationId: getSettings
+      summary: Get workspace settings
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Workspace settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [workspace-ops]
+      operationId: updateSettings
+      summary: Replace workspace settings
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceSettings' }
+      responses:
+        '200':
+          description: Updated settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceSettings' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /audit-logs:
+    get:
+      tags: [workspace-ops]
+      operationId: listAuditLogs
+      summary: List workspace audit logs (Owner only)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - name: action
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: actorType
+          in: query
+          required: false
+          schema: { enum: [user, employee, system] }
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Paginated audit log entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditLogPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /health/live:
+    get:
+      tags: [workspace-ops]
+      operationId: getHealthLive
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthLiveResponse' }
+
+  /health/ready:
+    get:
+      tags: [workspace-ops]
+      operationId: getHealthReady
+      summary: Readiness probe (checks PostgreSQL and Redis)
+      security: []
+      responses:
+        '200':
+          description: Dependencies are reachable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReadyResponse' }
+        '503':
+          description: One or more required dependencies are down
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReadyResponse' }
+
+  # ==========================================================================
+  # BYOK, workspace LLM configuration, and optional Free Trial [PROPOSED]
+  # ==========================================================================
+  /llm/providers:
+    get:
+      tags: [llm]
+      operationId: listLlmProviders
+      summary: List supported LLM providers, models, and capabilities (Member)
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Supported providers and models
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmProvidersResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /llm/credentials:
+    get:
+      tags: [llm]
+      operationId: listLlmCredentials
+      summary: List BYOK credential metadata and key hints only (Owner only)
+      description: Never returns plaintext or encrypted API keys; only `keyHint` (last 4 characters).
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Workspace BYOK credentials (metadata only)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmCredentialListResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [llm]
+      operationId: createLlmCredential
+      summary: Store an envelope-encrypted BYOK API key (Owner only)
+      description: |
+        Stores the provider key encrypted at rest (envelope encryption). Never echoes the key
+        back in responses, logs, checkpoints, or idempotency replay payloads.
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLlmCredentialRequest' }
+      responses:
+        '201':
+          description: Credential stored (metadata only)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmCredential' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /llm/credentials/{id}/validate:
+    post:
+      tags: [llm]
+      operationId: validateLlmCredential
+      summary: Validate a stored BYOK key with a minimal provider call (Owner only)
+      description: Never logs the key or passes it to the Runner. Marks credential `invalid` on provider auth failure.
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidateLlmCredentialResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /llm/credentials/{id}:
+    delete:
+      tags: [llm]
+      operationId: deleteLlmCredential
+      summary: Revoke a BYOK credential and cleanly stop runs using it (Owner only)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '204': { description: Credential revoked }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /llm/config:
+    get:
+      tags: [llm]
+      operationId: getLlmConfig
+      summary: Get workspace provider/model and execution mode configuration (Owner only)
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Configured LLM entries keyed by purpose
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmConfigResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [llm]
+      operationId: updateLlmConfig
+      summary: Set workspace provider/model and execution mode preference for a purpose (Owner only)
+      description: |
+        Verifies the referenced `credentialId` (when set) is `active` and belongs to the workspace.
+        A `byok` run never silently falls back to SynForge-funded keys (`NO_SILENT_FALLBACK`).
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateLlmConfigRequest' }
+      responses:
+        '200':
+          description: Updated configuration entry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmConfigItem' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /free-trial/status:
+    get:
+      tags: [llm]
+      operationId: getFreeTrialStatus
+      summary: Get Free Trial quota and remaining usage (Member; disabled/404 when flag off)
+      description: Only mounted when `SYNFORGE_FREE_TRIAL_ENABLED=true`. Returns `404` or `403 FREE_TRIAL_DISABLED` when disabled.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Free Trial allocation and rate-limit status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTrialStatusResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SYNFORGE_SESSION
+      description: HttpOnly, Secure, SameSite=Lax session cookie backed by hashed server-side session rows.
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Required on all state-changing browser requests.
+    githubHmac:
+      type: apiKey
+      in: header
+      name: X-Hub-Signature-256
+      description: HMAC-SHA256 over raw webhook request body.
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    WorkspaceIdHeader:
+      name: X-Workspace-Id
+      in: header
+      required: true
+      description: Active workspace ID, verified against the user's membership on every request.
+      schema: { $ref: '#/components/schemas/Id' }
+    WorkspaceIdQuery:
+      name: workspaceId
+      in: query
+      required: true
+      description: Active workspace ID for SSE streams (D-07; browser EventSource cannot set headers).
+      schema: { $ref: '#/components/schemas/Id' }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { $ref: '#/components/schemas/NonEmptyText' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique key per user-initiated command that starts work, spends, or decides.
+      schema: { type: string, minLength: 1, maxLength: 200 }
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: Last received SSE event sequence ID for gap-free replay.
+      schema: { type: string, pattern: '^[0-9]+$' }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string, minLength: 1, maxLength: 500 }
+
+  responses:
+    ValidationFailed:
+      description: VALIDATION_FAILED
+      content: &errorContent
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthenticated:
+      description: UNAUTHENTICATED
+      content: *errorContent
+    Forbidden:
+      description: FORBIDDEN, CSRF_FAILED, or FREE_TRIAL_DISABLED
+      content: *errorContent
+    NotFound:
+      description: NOT_FOUND (also returned for resources in another workspace) or FREE_TRIAL_DISABLED when Free Trial is unmounted
+      content: *errorContent
+    Conflict:
+      description: INVALID_STATE, VERSION_CONFLICT, STALE_APPROVAL, DUPLICATE, or CHECKPOINT_STALE
+      content: *errorContent
+    UnprocessableEntity:
+      description: CONTRACT_NOT_APPROVED, BUDGET_EXCEEDED, REPO_NOT_GRANTED, BYOK_KEY_INVALID, BYOK_KEY_REQUIRED, or FREE_TRIAL_QUOTA_EXCEEDED
+      content: *errorContent
+    RateLimited:
+      description: RATE_LIMITED, BYOK_RATE_LIMITED, or FREE_TRIAL_RATE_LIMITED
+      content: *errorContent
+    InternalError:
+      description: Unexpected server error
+      content: *errorContent
+    UpstreamUnavailable:
+      description: GITHUB_UNAVAILABLE, LLM_UNAVAILABLE, RUNNER_UNAVAILABLE, BYOK_PROVIDER_UNAVAILABLE, FREE_TRIAL_UNAVAILABLE, or NO_COMPATIBLE_PROVIDER
+      content: *errorContent
+
+  schemas:
+    # --- Shared primitives & frozen enums ---
+    Id:
+      type: string
+      format: uuid
+      description: UUIDv7 identifier
+    Timestamp:
+      type: string
+      format: date-time
+      description: UTC RFC 3339 timestamp
+    NonEmptyText:
+      type: string
+      minLength: 1
+    Sha256Hash:
+      type: string
+      pattern: '^sha256:[a-fA-F0-9]{64}$'
+    ExcludedPathGlob:
+      type: string
+      minLength: 1
+      pattern: '^(?!/)(?!(.*/)?\.\.(/|$))[^\\]+$'
+      description: Relative path glob enforced by PolicyEngine (C6-03); matches `contract-draft.schema.json`.
+    MicroUsd:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Money amount in integer micro-USD (1 USD = 1,000,000 micro-USD)
+    RoleKey:
+      enum: [software_engineer, bug_hunter, qa, security, devops, docs]
+    Duty:
+      enum: [lead, bug_hunter, qa, security, devops, docs]
+    WorkspaceRole:
+      enum: [owner, admin, reviewer, member]
+    UserStatus:
+      enum: [active, disabled, deleted]
+    ConnectionStatus:
+      enum: [active, suspended, revoked]
+    AccessStatus:
+      enum: [granted, revoked]
+    ProjectHealth:
+      enum: [unknown, ready, limited, blocked]
+    AnalysisStatus:
+      enum: [queued, running, done, failed]
+    AnalysisCheckResult:
+      enum: [passed, failed, not_run]
+    EmployeeStatus:
+      enum: [first_day, available, busy, paused, removed]
+    Capability:
+      enum: [repo.read, repo.write, command.run, network.packages, pr.create, ci.read]
+    TaskState:
+      enum:
+        - draft
+        - contract_pending
+        - approved
+        - queued
+        - running
+        - paused
+        - needs_input
+        - ready_for_review
+        - changes_requested
+        - approved_result
+        - pr_created
+        - merged
+        - rejected
+        - cancelled
+        - failed
+    MessageAuthorType:
+      enum: [user, employee, system]
+    MessageKind:
+      enum: [request, question, answer, guidance, note]
+    ContractStatus:
+      enum: [draft, proposed, approved, rejected, superseded]
+    CriterionMethod:
+      enum: [test, build, scan, review, manual]
+    RunStatus:
+      enum: [queued, running, paused, waiting, succeeded, failed, cancelled]
+    RunStage:
+      enum: [understand, plan, code, test, finalize]
+    HandoffStatus:
+      enum: [pending, accepted, completed, escalated]
+    FindingSeverity:
+      enum: [info, low, medium, high, critical]
+    FindingStatus:
+      enum: [open, fixed, accepted_risk, escalated]
+    CheckKind:
+      enum: [build, test, lint, secret_scan, dependency_audit, static_analysis, agent_review]
+    CheckStatus:
+      enum: [passed, failed, error, not_run]
+    EvidenceLabel:
+      enum: [proven, checked, not_verified]
+    PassportStatus:
+      enum: [issued, sealed, superseded]
+    ApprovalKind:
+      enum: [contract, result, permission, budget, merge, workflow_gate]
+    ApprovalStatus:
+      enum: [pending, approved, rejected, changes_requested, expired]
+    PullRequestStatus:
+      enum: [open, merged, closed]
+    KnowledgeKind:
+      enum: [rule, decision, info]
+    KnowledgeStatus:
+      enum: [suggested, active, archived]
+    NotificationChannel:
+      enum: [in_app, push, email]
+    LimitPeriod:
+      enum: [month, total]
+    ErrorCode:
+      enum:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_FAILED
+        - NOT_FOUND
+        - INVALID_STATE
+        - VERSION_CONFLICT
+        - STALE_APPROVAL
+        - DUPLICATE
+        - CONTRACT_NOT_APPROVED
+        - BUDGET_EXCEEDED
+        - REPO_NOT_GRANTED
+        - RATE_LIMITED
+        - GITHUB_UNAVAILABLE
+        - LLM_UNAVAILABLE
+        - RUNNER_UNAVAILABLE
+        - INTERNAL_ERROR
+        - BYOK_KEY_INVALID
+        - BYOK_KEY_REQUIRED
+        - BYOK_RATE_LIMITED
+        - BYOK_PROVIDER_UNAVAILABLE
+        - FREE_TRIAL_DISABLED
+        - FREE_TRIAL_QUOTA_EXCEEDED
+        - FREE_TRIAL_RATE_LIMITED
+        - FREE_TRIAL_UNAVAILABLE
+        - NO_COMPATIBLE_PROVIDER
+        - CHECKPOINT_STALE
+
+    ErrorDetail:
+      type: object
+      properties:
+        field: { type: string }
+        issue: { type: string }
+      required: [field, issue]
+      additionalProperties: false
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message: { $ref: '#/components/schemas/NonEmptyText' }
+            details:
+              type: array
+              items: { $ref: '#/components/schemas/ErrorDetail' }
+            requestId: { $ref: '#/components/schemas/NonEmptyText' }
+          required: [code, message, details, requestId]
+          additionalProperties: false
+      required: [error]
+      additionalProperties: false
+
+    StatusMessage:
+      type: object
+      properties:
+        status: { $ref: '#/components/schemas/NonEmptyText' }
+        message: { type: [string, 'null'] }
+      required: [status]
+      additionalProperties: false
+    ConfirmActionRequest:
+      type: object
+      properties:
+        confirm: { const: true }
+      required: [confirm]
+      additionalProperties: false
+    CommentRequest:
+      type: object
+      properties:
+        comment: { type: string, minLength: 1, maxLength: 4000 }
+      required: [comment]
+      additionalProperties: false
+    ProjectCommands:
+      type: object
+      description: Matches C10 `Commands` (`build` and `test`).
+      properties:
+        build: { type: [string, 'null'], maxLength: 500 }
+        test: { type: [string, 'null'], maxLength: 500 }
+      required: [build, test]
+      additionalProperties: false
+    BriefingArea:
+      type: object
+      description: Matches C10 `BriefingResponse.keyAreas`.
+      properties:
+        path: { $ref: '#/components/schemas/NonEmptyText' }
+        purpose: { $ref: '#/components/schemas/NonEmptyText' }
+      required: [path, purpose]
+      additionalProperties: false
+
+    # --- Auth, users, workspaces ---
+    EmailCodeRequest:
+      type: object
+      properties:
+        email: { type: string, format: email, maxLength: 320 }
+      required: [email]
+      additionalProperties: false
+    EmailCodeVerifyRequest:
+      type: object
+      properties:
+        email: { type: string, format: email, maxLength: 320 }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+      required: [email, code]
+      additionalProperties: false
+    User:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        email: { type: string, format: email }
+        name: { type: [string, 'null'] }
+        avatarUrl: { type: [string, 'null'], format: uri }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, email, name, avatarUrl, status, createdAt]
+      additionalProperties: false
+    AuthUserResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+      required: [user]
+      additionalProperties: false
+    UpdateMeRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+      required: [name]
+      additionalProperties: false
+    OnboardingProfile:
+      type: object
+      properties:
+        role: { type: [string, 'null'], maxLength: 100 }
+        teamSize: { type: [string, 'null'], maxLength: 50 }
+        mainProblem: { type: [string, 'null'], maxLength: 500 }
+        completedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        skippedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+      required: [role, teamSize, mainProblem, completedAt, skippedAt]
+      additionalProperties: false
+    OnboardingUpdateRequest:
+      type: object
+      properties:
+        role: { type: [string, 'null'], maxLength: 100 }
+        teamSize: { type: [string, 'null'], maxLength: 50 }
+        mainProblem: { type: [string, 'null'], maxLength: 500 }
+        skip: { type: boolean }
+      additionalProperties: false
+    Workspace:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/NonEmptyText' }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        stoppedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, name, role, stoppedAt, createdAt]
+      additionalProperties: false
+    WorkspacePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Workspace' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    CreateWorkspaceRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+      required: [name]
+      additionalProperties: false
+    WorkspaceMember:
+      type: object
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        email: { type: string, format: email }
+        name: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+      required: [userId, email, name, role]
+      additionalProperties: false
+    WorkspaceMemberPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/WorkspaceMember' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    MeResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        workspaces:
+          type: array
+          items: { $ref: '#/components/schemas/Workspace' }
+        onboarding: { $ref: '#/components/schemas/OnboardingProfile' }
+      required: [user, workspaces, onboarding]
+      additionalProperties: false
+
+    # --- GitHub and projects ---
+    GitHubPermissionSummary:
+      type: object
+      properties:
+        permission: { $ref: '#/components/schemas/NonEmptyText' }
+        level: { enum: [read, write] }
+        reason: { $ref: '#/components/schemas/NonEmptyText' }
+      required: [permission, level, reason]
+      additionalProperties: false
+    GitHubInstallResponse:
+      type: object
+      properties:
+        permissions:
+          type: array
+          items: { $ref: '#/components/schemas/GitHubPermissionSummary' }
+        installUrl: { type: string, format: uri }
+      required: [permissions, installUrl]
+      additionalProperties: false
+    GitHubConnectionResponse:
+      type: object
+      properties:
+        status: { enum: [not_connected, active, suspended, revoked] }
+        account: { type: [string, 'null'] }
+        installationId: { type: [integer, 'null'], format: int64 }
+        connectedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+      required: [status, account, installationId, connectedAt]
+      additionalProperties: false
+    GitHubWebhookPayload:
+      type: object
+      description: Minimal typed envelope for GitHub App webhooks (full raw body is HMAC-verified before parsing).
+      properties:
+        action: { type: [string, 'null'] }
+        installation:
+          type: [object, 'null']
+          properties:
+            id: { type: integer, format: int64 }
+            account:
+              type: object
+              properties:
+                login: { type: string }
+              required: [login]
+              additionalProperties: true
+          required: [id]
+          additionalProperties: true
+        repository:
+          type: [object, 'null']
+          properties:
+            id: { type: integer, format: int64 }
+            full_name: { type: string }
+            default_branch: { type: string }
+            private: { type: boolean }
+          required: [id, full_name]
+          additionalProperties: true
+      additionalProperties: true
+    Repository:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        githubRepoId: { type: integer, format: int64 }
+        fullName: { $ref: '#/components/schemas/NonEmptyText' }
+        defaultBranch: { $ref: '#/components/schemas/NonEmptyText' }
+        isPrivate: { type: boolean }
+        accessStatus: { $ref: '#/components/schemas/AccessStatus' }
+      required: [id, githubRepoId, fullName, defaultBranch, isPrivate, accessStatus]
+      additionalProperties: false
+    RepositoryPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Repository' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    CreateProjectRequest:
+      oneOf:
+        - type: object
+          properties:
+            repositoryId: { $ref: '#/components/schemas/Id' }
+          required: [repositoryId]
+          additionalProperties: false
+        - type: object
+          properties:
+            sample: { const: true }
+          required: [sample]
+          additionalProperties: false
+    Project:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        repositoryId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        name: { $ref: '#/components/schemas/NonEmptyText' }
+        isSample: { type: boolean }
+        health: { $ref: '#/components/schemas/ProjectHealth' }
+        commands: { $ref: '#/components/schemas/ProjectCommands' }
+        prEnabled: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, repositoryId, name, isSample, health, commands, prEnabled, createdAt]
+      additionalProperties: false
+    ProjectCreatedResponse:
+      type: object
+      properties:
+        project: { $ref: '#/components/schemas/Project' }
+        analysisId: { $ref: '#/components/schemas/Id' }
+      required: [project, analysisId]
+      additionalProperties: false
+    ProjectPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Project' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    ProjectEmployeePermissionSummary:
+      type: object
+      properties:
+        employeeId: { $ref: '#/components/schemas/Id' }
+        employeeName: { $ref: '#/components/schemas/NonEmptyText' }
+        roleKey: { $ref: '#/components/schemas/RoleKey' }
+        capabilities:
+          type: array
+          items: { $ref: '#/components/schemas/Capability' }
+      required: [employeeId, employeeName, roleKey, capabilities]
+      additionalProperties: false
+    ProjectDetail:
+      type: object
+      properties:
+        project: { $ref: '#/components/schemas/Project' }
+        repository: { anyOf: [{ $ref: '#/components/schemas/Repository' }, { type: 'null' }] }
+        permissions:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectEmployeePermissionSummary' }
+        rules:
+          type: array
+          items: { $ref: '#/components/schemas/KnowledgeEntry' }
+      required: [project, repository, permissions, rules]
+      additionalProperties: false
+    UpdateProjectRequest:
+      type: object
+      properties:
+        commands: { $ref: '#/components/schemas/ProjectCommands' }
+        prEnabled: { type: boolean }
+      additionalProperties: false
+    AnalysisAcceptedResponse:
+      type: object
+      properties:
+        analysisId: { $ref: '#/components/schemas/Id' }
+      required: [analysisId]
+      additionalProperties: false
+    ProjectBriefingResponse:
+      type: object
+      description: Combines platform `project_analyses` checks with C10 briefing text.
+      properties:
+        analysisId: { $ref: '#/components/schemas/Id' }
+        status: { $ref: '#/components/schemas/AnalysisStatus' }
+        health: { $ref: '#/components/schemas/ProjectHealth' }
+        buildResult: { anyOf: [{ $ref: '#/components/schemas/AnalysisCheckResult' }, { type: 'null' }] }
+        testResult: { anyOf: [{ $ref: '#/components/schemas/AnalysisCheckResult' }, { type: 'null' }] }
+        summary: { type: [string, 'null'], description: Untrusted }
+        keyAreas:
+          type: array
+          items: { $ref: '#/components/schemas/BriefingArea' }
+        limitations:
+          type: array
+          items: { type: string }
+        commitSha: { type: [string, 'null'] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [analysisId, status, health, buildResult, testResult, summary, keyAreas, limitations, commitSha, createdAt]
+      additionalProperties: false
+
+    # --- Employees, First-Day, permissions, limits ---
+    RoleLimits:
+      type: object
+      properties:
+        maxSteps: { type: integer, minimum: 1 }
+        maxFixRounds: { type: integer, minimum: 0 }
+        maxRunMinutes: { type: integer, minimum: 1 }
+      required: [maxSteps, maxFixRounds, maxRunMinutes]
+      additionalProperties: false
+    RoleSummary:
+      type: object
+      description: Aligns with `contracts/llm/role-definition.schema.json`.
+      properties:
+        key: { $ref: '#/components/schemas/RoleKey' }
+        version: { type: integer, minimum: 1 }
+        title: { $ref: '#/components/schemas/NonEmptyText' }
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        limitations:
+          type: array
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        taskTypes:
+          type: array
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        limits: { $ref: '#/components/schemas/RoleLimits' }
+        enabled: { type: boolean }
+      required: [key, version, title, skills, limitations, taskTypes, tools, limits, enabled]
+      additionalProperties: false
+    RoleListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RoleSummary' }
+      required: [items]
+      additionalProperties: false
+    HireEmployeeRequest:
+      type: object
+      properties:
+        roleKey: { $ref: '#/components/schemas/RoleKey' }
+        name: { type: string, minLength: 1, maxLength: 80 }
+      required: [roleKey, name]
+      additionalProperties: false
+    Employee:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        roleKey: { $ref: '#/components/schemas/RoleKey' }
+        roleVersion: { type: integer, minimum: 1 }
+        name: { $ref: '#/components/schemas/NonEmptyText' }
+        status: { $ref: '#/components/schemas/EmployeeStatus' }
+        firstDayCompletedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, roleKey, roleVersion, name, status, firstDayCompletedAt, createdAt]
+      additionalProperties: false
+    EmployeePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Employee' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    EmployeeStats:
+      type: object
+      description: Track record metrics excluding demo tasks (Architecture section 9.7).
+      properties:
+        tasksCompleted: { type: integer, minimum: 0 }
+        approvedFirstTime: { type: integer, minimum: 0 }
+        changesRequested: { type: integer, minimum: 0 }
+        rejected: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        criteriaProven: { type: integer, minimum: 0 }
+        criteriaTotal: { type: integer, minimum: 0 }
+        avgCostMicro: { $ref: '#/components/schemas/MicroUsd' }
+        avgDurationSeconds: { type: integer, minimum: 0 }
+      required: [tasksCompleted, approvedFirstTime, changesRequested, rejected, failed, criteriaProven, criteriaTotal, avgCostMicro, avgDurationSeconds]
+      additionalProperties: false
+    EmployeeDetail:
+      type: object
+      properties:
+        employee: { $ref: '#/components/schemas/Employee' }
+        role: { $ref: '#/components/schemas/RoleSummary' }
+        stats: { $ref: '#/components/schemas/EmployeeStats' }
+        grants:
+          type: array
+          items: { $ref: '#/components/schemas/PermissionGrant' }
+        limit: { anyOf: [{ $ref: '#/components/schemas/SpendingLimit' }, { type: 'null' }] }
+      required: [employee, role, stats, grants, limit]
+      additionalProperties: false
+    UpdateEmployeeRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        status: { enum: [available, paused] }
+      additionalProperties: false
+    ReadinessCheck:
+      type: object
+      properties:
+        key: { enum: [grant_active, analysis_recent, commands_known, sandbox_image_available, limit_positive, llm_reachable] }
+        passed: { type: boolean }
+        message: { $ref: '#/components/schemas/NonEmptyText' }
+        fixHint: { type: [string, 'null'] }
+      required: [key, passed, message, fixHint]
+      additionalProperties: false
+    FirstDayResponse:
+      type: object
+      properties:
+        step: { enum: [intro, skills, demo_offer, demo_running, demo_review, configure, ready] }
+        intro: { $ref: '#/components/schemas/RoleSummary' }
+        demoTaskId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        readinessChecks:
+          type: array
+          items: { $ref: '#/components/schemas/ReadinessCheck' }
+      required: [step, intro, demoTaskId, readinessChecks]
+      additionalProperties: false
+    FirstDayDemoResponse:
+      type: object
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        contract: { $ref: '#/components/schemas/WorkContract' }
+      required: [taskId, contract]
+      additionalProperties: false
+    CompleteFirstDayRequest:
+      type: object
+      properties:
+        projectIds:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Id' }
+        capabilities:
+          type: array
+          items: { $ref: '#/components/schemas/Capability' }
+        limitMicro: { $ref: '#/components/schemas/MicroUsd' }
+      required: [projectIds, capabilities, limitMicro]
+      additionalProperties: false
+    GrantConstraints:
+      type: object
+      description: Optional path/command/run constraints (D-11 run-scoped demo grant uses `runId`).
+      properties:
+        allowPaths:
+          type: array
+          items: { type: string, minLength: 1 }
+        denyPaths:
+          type: array
+          items: { type: string, minLength: 1 }
+        allowedCommands:
+          type: array
+          items: { type: string, minLength: 1 }
+        runId: { $ref: '#/components/schemas/Id' }
+      additionalProperties: false
+    PermissionGrant:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        employeeId: { $ref: '#/components/schemas/Id' }
+        projectId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        capability: { $ref: '#/components/schemas/Capability' }
+        constraints: { $ref: '#/components/schemas/GrantConstraints' }
+        grantedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, employeeId, projectId, capability, constraints, grantedAt]
+      additionalProperties: false
+    PermissionGrantInput:
+      type: object
+      properties:
+        projectId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        capability: { $ref: '#/components/schemas/Capability' }
+        constraints: { $ref: '#/components/schemas/GrantConstraints' }
+      required: [projectId, capability, constraints]
+      additionalProperties: false
+    PermissionGrantsResponse:
+      type: object
+      properties:
+        grants:
+          type: array
+          items: { $ref: '#/components/schemas/PermissionGrant' }
+      required: [grants]
+      additionalProperties: false
+    UpdatePermissionsRequest:
+      type: object
+      properties:
+        grants:
+          type: array
+          items: { $ref: '#/components/schemas/PermissionGrantInput' }
+        confirmWidening: { type: boolean }
+      required: [grants]
+      additionalProperties: false
+    SpendingLimit:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        employeeId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        period: { $ref: '#/components/schemas/LimitPeriod' }
+        periodStart: { type: string, format: date }
+        limitMicro: { $ref: '#/components/schemas/MicroUsd' }
+        spentMicro: { $ref: '#/components/schemas/MicroUsd' }
+        reservedMicro: { $ref: '#/components/schemas/MicroUsd' }
+      required: [id, employeeId, period, periodStart, limitMicro, spentMicro, reservedMicro]
+      additionalProperties: false
+    SetLimitRequest:
+      type: object
+      properties:
+        period: { $ref: '#/components/schemas/LimitPeriod' }
+        limitMicro: { $ref: '#/components/schemas/MicroUsd' }
+        confirm: { type: boolean }
+      required: [period, limitMicro, confirm]
+      additionalProperties: false
+
+    # --- Tasks, contracts, execution, timeline ---
+    CreateTaskRequest:
+      type: object
+      properties:
+        projectId: { $ref: '#/components/schemas/Id' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        request: { type: string, minLength: 10, maxLength: 10000 }
+        employeeId: { $ref: '#/components/schemas/Id' }
+        participantIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+      required: [projectId, request, employeeId]
+      additionalProperties: false
+    TaskCreatedResponse:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/TaskState' }
+        version: { type: integer, minimum: 0 }
+      required: [id, state, version]
+      additionalProperties: false
+    Task:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        projectId: { $ref: '#/components/schemas/Id' }
+        title: { $ref: '#/components/schemas/NonEmptyText' }
+        request: { $ref: '#/components/schemas/NonEmptyText' }
+        isDemo: { type: boolean }
+        priority: { type: integer }
+        state: { $ref: '#/components/schemas/TaskState' }
+        stateReason: { type: [string, 'null'] }
+        version: { type: integer, minimum: 0 }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, projectId, title, request, isDemo, priority, state, stateReason, version, createdAt, updatedAt]
+      additionalProperties: false
+    TaskPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Task' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    TaskParticipant:
+      type: object
+      properties:
+        employeeId: { $ref: '#/components/schemas/Id' }
+        employeeName: { $ref: '#/components/schemas/NonEmptyText' }
+        roleKey: { $ref: '#/components/schemas/RoleKey' }
+        duty: { $ref: '#/components/schemas/Duty' }
+      required: [employeeId, employeeName, roleKey, duty]
+      additionalProperties: false
+    TaskDetail:
+      type: object
+      properties:
+        task: { $ref: '#/components/schemas/Task' }
+        currentRunId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: Latest/active run ID so reloads resume the live timeline (D-13)
+        approvedContractVersion: { type: [integer, 'null'], minimum: 1 }
+        participants:
+          type: array
+          items: { $ref: '#/components/schemas/TaskParticipant' }
+      required: [task, currentRunId, approvedContractVersion, participants]
+      additionalProperties: false
+    TaskStateResponse:
+      type: object
+      properties:
+        taskState: { $ref: '#/components/schemas/TaskState' }
+      required: [taskState]
+      additionalProperties: false
+    TaskMessage:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        authorType: { $ref: '#/components/schemas/MessageAuthorType' }
+        authorUserId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        authorEmployeeId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        kind: { $ref: '#/components/schemas/MessageKind' }
+        body: { $ref: '#/components/schemas/NonEmptyText', description: Untrusted when authorType is employee }
+        consumedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, taskId, authorType, authorUserId, authorEmployeeId, kind, body, consumedAt, createdAt]
+      additionalProperties: false
+    TaskMessagePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TaskMessage' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    CreateTaskMessageRequest:
+      type: object
+      properties:
+        kind: { enum: [answer, guidance, note] }
+        body: { type: string, minLength: 1, maxLength: 10000 }
+      required: [kind, body]
+      additionalProperties: false
+    GenerateContractRequest:
+      type: object
+      properties:
+        feedback: { type: [string, 'null'], maxLength: 4000 }
+      additionalProperties: false
+    ContractParticipant:
+      type: object
+      description: Included in Work Contract plan and covered by `contentHash` (D-09).
+      properties:
+        employeeId: { $ref: '#/components/schemas/Id' }
+        duty: { $ref: '#/components/schemas/Duty' }
+      required: [employeeId, duty]
+      additionalProperties: false
+    ContractPlan:
+      type: object
+      description: Aligns with `contracts/llm/contract-draft.schema.json` plus D-09 `participants` (`risks` stored in its own `work_contracts.risks` column per D-12).
+      properties:
+        summary: { $ref: '#/components/schemas/NonEmptyText' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        estimatedSteps: { type: integer, minimum: 0 }
+        participants:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ContractParticipant' }
+      required: [summary, steps, estimatedSteps, participants]
+      additionalProperties: false
+    ContractCriterion:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        position: { type: integer, minimum: 1 }
+        statement: { $ref: '#/components/schemas/NonEmptyText' }
+        method: { $ref: '#/components/schemas/CriterionMethod' }
+      required: [id, position, statement, method]
+      additionalProperties: false
+    ContractCriterionInput:
+      type: object
+      properties:
+        statement: { $ref: '#/components/schemas/NonEmptyText' }
+        method: { $ref: '#/components/schemas/CriterionMethod' }
+      required: [statement, method]
+      additionalProperties: false
+    WorkContract:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/ContractStatus' }
+        plan: { $ref: '#/components/schemas/ContractPlan' }
+        exclusions:
+          type: array
+          description: Human-readable exclusions for UI and LLM context. Not enforced by itself; see `excludedPaths`.
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        excludedPaths:
+          type: array
+          description: Explicit path globs enforced by PolicyEngine (C6-03).
+          items: { $ref: '#/components/schemas/ExcludedPathGlob' }
+        assumptions:
+          type: array
+          items: { type: string }
+        risks:
+          type: array
+          description: Stored in `work_contracts.risks` (D-12, Option B).
+          items: { type: string }
+        criteria:
+          type: array
+          items: { $ref: '#/components/schemas/ContractCriterion' }
+        estimateLowMicro: { $ref: '#/components/schemas/MicroUsd' }
+        estimateHighMicro: { $ref: '#/components/schemas/MicroUsd' }
+        budgetCapMicro: { $ref: '#/components/schemas/MicroUsd' }
+        baseCommitSha: { $ref: '#/components/schemas/NonEmptyText' }
+        contentHash: { $ref: '#/components/schemas/Sha256Hash' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required:
+        - id
+        - taskId
+        - version
+        - status
+        - plan
+        - exclusions
+        - excludedPaths
+        - assumptions
+        - risks
+        - criteria
+        - estimateLowMicro
+        - estimateHighMicro
+        - budgetCapMicro
+        - baseCommitSha
+        - contentHash
+        - createdAt
+      additionalProperties: false
+    ContractVersionSummary:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/ContractStatus' }
+        contentHash: { $ref: '#/components/schemas/Sha256Hash' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, version, status, contentHash, createdAt]
+      additionalProperties: false
+    TaskContractResponse:
+      type: object
+      properties:
+        contract: { $ref: '#/components/schemas/WorkContract' }
+        versions:
+          type: array
+          items: { $ref: '#/components/schemas/ContractVersionSummary' }
+      required: [contract, versions]
+      additionalProperties: false
+    EditContractRequest:
+      type: object
+      properties:
+        plan: { $ref: '#/components/schemas/ContractPlan' }
+        exclusions:
+          type: array
+          items: { $ref: '#/components/schemas/NonEmptyText' }
+        excludedPaths:
+          type: array
+          items: { $ref: '#/components/schemas/ExcludedPathGlob' }
+        assumptions:
+          type: array
+          items: { type: string }
+        risks:
+          type: array
+          items: { type: string }
+        criteria:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ContractCriterionInput' }
+        budgetCapMicro: { $ref: '#/components/schemas/MicroUsd' }
+      additionalProperties: false
+    ApproveContractRequest:
+      type: object
+      properties:
+        version: { type: integer, minimum: 1 }
+        contentHash: { $ref: '#/components/schemas/Sha256Hash' }
+      required: [version, contentHash]
+      additionalProperties: false
+    ApproveContractResponse:
+      type: object
+      properties:
+        approvalId: { $ref: '#/components/schemas/Id' }
+        taskState: { $ref: '#/components/schemas/TaskState' }
+        runId: { $ref: '#/components/schemas/Id' }
+      required: [approvalId, taskState, runId]
+      additionalProperties: false
+    RunAcceptedResponse:
+      type: object
+      properties:
+        runId: { $ref: '#/components/schemas/Id' }
+      required: [runId]
+      additionalProperties: false
+    RunStageSummary:
+      type: object
+      properties:
+        stage: { $ref: '#/components/schemas/RunStage' }
+        status: { enum: [pending, active, completed, failed, skipped] }
+      required: [stage, status]
+      additionalProperties: false
+    RunDetail:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        contractId: { $ref: '#/components/schemas/Id' }
+        attempt: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/RunStatus' }
+        stage: { anyOf: [{ $ref: '#/components/schemas/RunStage' }, { type: 'null' }] }
+        stages:
+          type: array
+          items: { $ref: '#/components/schemas/RunStageSummary' }
+        branch: { $ref: '#/components/schemas/NonEmptyText' }
+        baseCommitSha: { $ref: '#/components/schemas/NonEmptyText' }
+        headCommitSha: { type: [string, 'null'] }
+        errorCode: { type: [string, 'null'] }
+        costMicro: { $ref: '#/components/schemas/MicroUsd' }
+        lastSeq: { type: integer, format: int64, minimum: 0 }
+        startedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        endedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+      required:
+        - id
+        - taskId
+        - contractId
+        - attempt
+        - status
+        - stage
+        - stages
+        - branch
+        - baseCommitSha
+        - headCommitSha
+        - errorCode
+        - costMicro
+        - lastSeq
+        - startedAt
+        - endedAt
+      additionalProperties: false
+    RunEventsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: './events/activity.schema.json' }
+        lastSeq: { type: integer, format: int64, minimum: 0 }
+      required: [items, lastSeq]
+      additionalProperties: false
+
+    # --- Collaboration, Control Room, dashboard ---
+    Handoff:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        runId: { $ref: '#/components/schemas/Id' }
+        fromEmployeeId: { $ref: '#/components/schemas/Id' }
+        toEmployeeId: { $ref: '#/components/schemas/Id' }
+        round: { type: integer, minimum: 1, maximum: 3 }
+        payload: { $ref: './llm/handoff.schema.json' }
+        status: { $ref: '#/components/schemas/HandoffStatus' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, runId, fromEmployeeId, toEmployeeId, round, payload, status, createdAt]
+      additionalProperties: false
+    CollaborationResponse:
+      type: object
+      properties:
+        participants:
+          type: array
+          items: { $ref: '#/components/schemas/TaskParticipant' }
+        handoffs:
+          type: array
+          items: { $ref: '#/components/schemas/Handoff' }
+      required: [participants, handoffs]
+      additionalProperties: false
+    Finding:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        runId: { $ref: '#/components/schemas/Id' }
+        raisedBy: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        handoffId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        severity: { $ref: '#/components/schemas/FindingSeverity' }
+        description: { $ref: '#/components/schemas/NonEmptyText', description: Untrusted }
+        location: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/FindingStatus' }
+      required: [id, runId, raisedBy, handoffId, severity, description, location, status]
+      additionalProperties: false
+    FindingsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Finding' }
+      required: [items]
+      additionalProperties: false
+    ResolveFindingRequest:
+      type: object
+      properties:
+        resolution: { enum: [accepted_risk, retry] }
+        comment: { type: string, minLength: 1, maxLength: 4000 }
+      required: [resolution, comment]
+      additionalProperties: false
+    ControlRoomHealth:
+      type: object
+      properties:
+        queueAgeSeconds: { type: integer, minimum: 0 }
+        runnerAvailable: { type: boolean }
+        runnerCapacityUsed: { type: integer, minimum: 0 }
+        runnerCapacityTotal: { type: integer, minimum: 0 }
+        llmCircuitState: { enum: [closed, open, half_open] }
+        githubCircuitState: { enum: [closed, open, half_open] }
+      required: [queueAgeSeconds, runnerAvailable, runnerCapacityUsed, runnerCapacityTotal, llmCircuitState, githubCircuitState]
+      additionalProperties: false
+    ControlRoomSpendSummary:
+      type: object
+      properties:
+        spentMicro: { $ref: '#/components/schemas/MicroUsd' }
+        reservedMicro: { $ref: '#/components/schemas/MicroUsd' }
+        limitMicro: { $ref: '#/components/schemas/MicroUsd' }
+        sandboxSeconds: { type: integer, minimum: 0 }
+      required: [spentMicro, reservedMicro, limitMicro, sandboxSeconds]
+      additionalProperties: false
+    ControlRoomSnapshot:
+      type: object
+      properties:
+        stoppedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        employees:
+          type: array
+          items: { $ref: '#/components/schemas/Employee' }
+        tasks:
+          type: array
+          items: { $ref: '#/components/schemas/Task' }
+        approvals:
+          type: array
+          items: { $ref: '#/components/schemas/Approval' }
+        handoffs:
+          type: array
+          items: { $ref: '#/components/schemas/Handoff' }
+        spend: { $ref: '#/components/schemas/ControlRoomSpendSummary' }
+        health: { $ref: '#/components/schemas/ControlRoomHealth' }
+      required: [stoppedAt, employees, tasks, approvals, handoffs, spend, health]
+      additionalProperties: false
+    StopAllResponse:
+      type: object
+      properties:
+        stoppedAt: { $ref: '#/components/schemas/Timestamp' }
+        pausedTaskCount: { type: integer, minimum: 0 }
+      required: [stoppedAt, pausedTaskCount]
+      additionalProperties: false
+    TodayDashboardResponse:
+      type: object
+      description: Proposed field grouping for Architecture section 11.2 `/dashboard/today`.
+      properties:
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/TaskMessage' }
+        inProgress:
+          type: array
+          items: { $ref: '#/components/schemas/Task' }
+        approvals:
+          type: array
+          items: { $ref: '#/components/schemas/Approval' }
+        recent:
+          type: array
+          items: { $ref: '#/components/schemas/Task' }
+      required: [questions, inProgress, approvals, recent]
+      additionalProperties: false
+    WorkAreaResponse:
+      type: object
+      description: Proposed response shape for Architecture section 11.2 `/work`.
+      properties:
+        tasks:
+          type: array
+          items: { $ref: '#/components/schemas/Task' }
+        runs:
+          type: array
+          items: { $ref: '#/components/schemas/RunDetail' }
+        reviews:
+          type: array
+          items: { $ref: '#/components/schemas/Approval' }
+        nextCursor: { type: [string, 'null'] }
+      required: [tasks, runs, reviews, nextCursor]
+      additionalProperties: false
+
+    # --- Trust Passport, review, approvals ---
+    TrustPassportResponse:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        runId: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/PassportStatus' }
+        contentHash: { $ref: '#/components/schemas/Sha256Hash' }
+        previousHash: { anyOf: [{ $ref: '#/components/schemas/Sha256Hash' }, { type: 'null' }] }
+        signature: { $ref: '#/components/schemas/NonEmptyText' }
+        keyId: { $ref: '#/components/schemas/NonEmptyText' }
+        issuedAt: { $ref: '#/components/schemas/Timestamp' }
+        sealedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        disclaimer:
+          type: string
+          const: 'A record of what was checked, not a guarantee that the code is correct.'
+        document: { $ref: './llm/passport.schema.json' }
+      required:
+        - id
+        - taskId
+        - runId
+        - version
+        - status
+        - contentHash
+        - previousHash
+        - signature
+        - keyId
+        - issuedAt
+        - sealedAt
+        - disclaimer
+        - document
+      additionalProperties: false
+    PassportVerifyResponse:
+      type: object
+      properties:
+        hashValid: { type: boolean }
+        signatureValid: { type: boolean }
+        artifactsValid: { type: boolean }
+      required: [hashValid, signatureValid, artifactsValid]
+      additionalProperties: false
+    TrustEmployeeRecord:
+      type: object
+      properties:
+        employee: { $ref: '#/components/schemas/Employee' }
+        stats: { $ref: '#/components/schemas/EmployeeStats' }
+        limit: { anyOf: [{ $ref: '#/components/schemas/SpendingLimit' }, { type: 'null' }] }
+      required: [employee, stats, limit]
+      additionalProperties: false
+    TrustEmployeesResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TrustEmployeeRecord' }
+      required: [items]
+      additionalProperties: false
+    ChangedFile:
+      type: object
+      properties:
+        path: { $ref: '#/components/schemas/NonEmptyText' }
+        additions: { type: integer, minimum: 0 }
+        deletions: { type: integer, minimum: 0 }
+      required: [path, additions, deletions]
+      additionalProperties: false
+    CheckSummaryItem:
+      type: object
+      properties:
+        kind: { $ref: '#/components/schemas/CheckKind' }
+        status: { $ref: '#/components/schemas/CheckStatus' }
+        notRunReason: { type: [string, 'null'] }
+      required: [kind, status, notRunReason]
+      additionalProperties: false
+    TaskResultResponse:
+      type: object
+      properties:
+        summary: { $ref: '#/components/schemas/NonEmptyText', description: Untrusted }
+        headSha: { $ref: '#/components/schemas/NonEmptyText' }
+        passportVersion: { type: integer, minimum: 1 }
+        files:
+          type: array
+          items: { $ref: '#/components/schemas/ChangedFile' }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/CheckSummaryItem' }
+        warnings:
+          type: array
+          items: { type: string }
+        patchUrl:
+          type: [string, 'null']
+          format: uri
+          description: Signed patch download URL when pull requests are disabled (D-13)
+      required: [summary, headSha, passportVersion, files, checks, warnings, patchUrl]
+      additionalProperties: false
+    ApproveResultRequest:
+      type: object
+      properties:
+        headSha: { $ref: '#/components/schemas/NonEmptyText' }
+        passportVersion: { type: integer, minimum: 1 }
+        ackUnverified: { type: boolean }
+      required: [headSha, passportVersion, ackUnverified]
+      additionalProperties: false
+    ReviewCommentInput:
+      type: object
+      properties:
+        filePath: { type: [string, 'null'] }
+        line: { type: [integer, 'null'], minimum: 1 }
+        body: { type: string, minLength: 1, maxLength: 4000 }
+      required: [body]
+      additionalProperties: false
+    RequestChangesRequest:
+      type: object
+      properties:
+        comment: { type: string, minLength: 1, maxLength: 4000 }
+        comments:
+          type: array
+          items: { $ref: '#/components/schemas/ReviewCommentInput' }
+      required: [comment]
+      additionalProperties: false
+    PullRequestAcceptedResponse:
+      type: object
+      properties:
+        pullRequestId: { $ref: '#/components/schemas/Id' }
+        status: { enum: [queued, open] }
+      required: [pullRequestId, status]
+      additionalProperties: false
+    MergePullRequestRequest:
+      type: object
+      properties:
+        headSha: { $ref: '#/components/schemas/NonEmptyText' }
+        confirm: { const: true }
+      required: [headSha, confirm]
+      additionalProperties: false
+    PullRequest:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        runId: { $ref: '#/components/schemas/Id' }
+        githubNumber: { type: integer, minimum: 1 }
+        url: { type: string, format: uri }
+        headSha: { $ref: '#/components/schemas/NonEmptyText' }
+        status: { $ref: '#/components/schemas/PullRequestStatus' }
+        mergedByUserId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        mergedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+      required: [id, taskId, runId, githubNumber, url, headSha, status, mergedByUserId, mergedAt]
+      additionalProperties: false
+    ApprovalSubject:
+      description: Proposed typed subject variants per approval kind.
+      oneOf:
+        - type: object
+          properties:
+            kind: { const: contract }
+            contractId: { $ref: '#/components/schemas/Id' }
+            version: { type: integer, minimum: 1 }
+            contentHash: { $ref: '#/components/schemas/Sha256Hash' }
+          required: [kind, contractId, version, contentHash]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { const: result }
+            headSha: { $ref: '#/components/schemas/NonEmptyText' }
+            passportVersion: { type: integer, minimum: 1 }
+          required: [kind, headSha, passportVersion]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { const: permission }
+            employeeId: { $ref: '#/components/schemas/Id' }
+            capability: { $ref: '#/components/schemas/Capability' }
+            ruleId: { $ref: '#/components/schemas/NonEmptyText' }
+          required: [kind, employeeId, capability, ruleId]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { const: budget }
+            employeeId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+            requestedMicro: { $ref: '#/components/schemas/MicroUsd' }
+            currentLimitMicro: { $ref: '#/components/schemas/MicroUsd' }
+          required: [kind, employeeId, requestedMicro, currentLimitMicro]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { const: merge }
+            pullRequestId: { $ref: '#/components/schemas/Id' }
+            headSha: { $ref: '#/components/schemas/NonEmptyText' }
+          required: [kind, pullRequestId, headSha]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { const: workflow_gate }
+            nodeKey: { $ref: '#/components/schemas/NonEmptyText' }
+          required: [kind, nodeKey]
+          additionalProperties: false
+    Approval:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/ApprovalKind' }
+        subject: { $ref: '#/components/schemas/ApprovalSubject' }
+        status: { $ref: '#/components/schemas/ApprovalStatus' }
+        decidedBy: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        decidedAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        comment: { type: [string, 'null'] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, taskId, kind, subject, status, decidedBy, decidedAt, comment, createdAt]
+      additionalProperties: false
+    ApprovalPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Approval' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    DecideApprovalRequest:
+      type: object
+      properties:
+        decision: { enum: [approved, rejected] }
+        comment: { type: [string, 'null'], maxLength: 4000 }
+      required: [decision]
+      additionalProperties: false
+
+    # --- Notifications, knowledge, usage, settings, audit logs, health ---
+    NotificationItem:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { $ref: '#/components/schemas/NonEmptyText' }
+        title: { $ref: '#/components/schemas/NonEmptyText' }
+        link: { $ref: '#/components/schemas/NonEmptyText' }
+        readAt: { anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, type, title, link, readAt, createdAt]
+      additionalProperties: false
+    NotificationsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/NotificationItem' }
+        nextCursor: { type: [string, 'null'] }
+        unreadCount: { type: integer, minimum: 0 }
+      required: [items, nextCursor, unreadCount]
+      additionalProperties: false
+    NotificationPreference:
+      type: object
+      properties:
+        type: { $ref: '#/components/schemas/NonEmptyText' }
+        channel: { $ref: '#/components/schemas/NotificationChannel' }
+        enabled: { type: boolean }
+      required: [type, channel, enabled]
+      additionalProperties: false
+    NotificationPreferencesRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/NotificationPreference' }
+      required: [items]
+      additionalProperties: false
+    NotificationPreferencesResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/NotificationPreference' }
+      required: [items]
+      additionalProperties: false
+    PushSubscriptionKeys:
+      type: object
+      properties:
+        p256dh: { $ref: '#/components/schemas/NonEmptyText' }
+        auth: { $ref: '#/components/schemas/NonEmptyText' }
+      required: [p256dh, auth]
+      additionalProperties: false
+    PushSubscriptionRequest:
+      type: object
+      properties:
+        endpoint: { type: string, format: uri, pattern: '^https://' }
+        keys: { $ref: '#/components/schemas/PushSubscriptionKeys' }
+      required: [endpoint, keys]
+      additionalProperties: false
+    PushSubscription:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        endpoint: { type: string, format: uri }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, endpoint, createdAt]
+      additionalProperties: false
+    DeletePushSubscriptionRequest:
+      type: object
+      properties:
+        endpoint: { type: string, format: uri, pattern: '^https://' }
+      required: [endpoint]
+      additionalProperties: false
+    KnowledgeEntry:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        projectId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        kind: { $ref: '#/components/schemas/KnowledgeKind' }
+        title: { $ref: '#/components/schemas/NonEmptyText' }
+        body: { $ref: '#/components/schemas/NonEmptyText' }
+        status: { $ref: '#/components/schemas/KnowledgeStatus' }
+        createdBy: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, projectId, kind, title, body, status, createdBy, updatedAt]
+      additionalProperties: false
+    KnowledgePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/KnowledgeEntry' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    CreateKnowledgeRequest:
+      type: object
+      properties:
+        kind: { $ref: '#/components/schemas/KnowledgeKind' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string, minLength: 1, maxLength: 10000 }
+      required: [kind, title, body]
+      additionalProperties: false
+    UpdateKnowledgeRequest:
+      type: object
+      properties:
+        kind: { $ref: '#/components/schemas/KnowledgeKind' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string, minLength: 1, maxLength: 10000 }
+        status: { $ref: '#/components/schemas/KnowledgeStatus' }
+      additionalProperties: false
+    UsageByEmployee:
+      type: object
+      properties:
+        employeeId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        costMicro: { $ref: '#/components/schemas/MicroUsd' }
+        inputTokens: { type: integer, format: int64, minimum: 0 }
+        outputTokens: { type: integer, format: int64, minimum: 0 }
+        sandboxSeconds: { type: integer, format: int64, minimum: 0 }
+      required: [employeeId, costMicro, inputTokens, outputTokens, sandboxSeconds]
+      additionalProperties: false
+    UsageResponse:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        totalCostMicro: { $ref: '#/components/schemas/MicroUsd' }
+        totalInputTokens: { type: integer, format: int64, minimum: 0 }
+        totalOutputTokens: { type: integer, format: int64, minimum: 0 }
+        totalSandboxSeconds: { type: integer, format: int64, minimum: 0 }
+        byEmployee:
+          type: array
+          items: { $ref: '#/components/schemas/UsageByEmployee' }
+      required: [from, to, totalCostMicro, totalInputTokens, totalOutputTokens, totalSandboxSeconds, byEmployee]
+      additionalProperties: false
+    WorkspaceSettings:
+      type: object
+      description: Proposed typed settings stored in `workspaces.settings`.
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        defaultPrEnabled: { type: boolean }
+        monthlyBudgetLimitMicro: { $ref: '#/components/schemas/MicroUsd' }
+        logRetentionDays: { type: integer, minimum: 7, maximum: 365 }
+      required: [displayName, defaultPrEnabled, monthlyBudgetLimitMicro, logRetentionDays]
+      additionalProperties: false
+    AuditLogMetadata:
+      type: object
+      description: Proposed structured metadata fields for audit events (no secrets or code bodies).
+      properties:
+        ruleId: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        requestId: { type: [string, 'null'] }
+        ipAddress: { type: [string, 'null'] }
+      additionalProperties: false
+    AuditLogEntry:
+      type: object
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        actorType: { enum: [user, employee, system] }
+        actorId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        action: { $ref: '#/components/schemas/NonEmptyText' }
+        targetType: { type: [string, 'null'] }
+        targetId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        metadata: { $ref: '#/components/schemas/AuditLogMetadata' }
+        at: { $ref: '#/components/schemas/Timestamp' }
+      required: [id, actorType, actorId, action, targetType, targetId, metadata, at]
+      additionalProperties: false
+    AuditLogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AuditLogEntry' }
+        nextCursor: { type: [string, 'null'] }
+      required: [items, nextCursor]
+      additionalProperties: false
+    HealthLiveResponse:
+      type: object
+      properties:
+        status: { const: UP }
+      required: [status]
+      additionalProperties: false
+    HealthReadyChecks:
+      type: object
+      properties:
+        database: { enum: [UP, DOWN] }
+        redis: { enum: [UP, DOWN] }
+      required: [database, redis]
+      additionalProperties: false
+    HealthReadyResponse:
+      type: object
+      description: Matches K0-01 `HealthService.ReadinessReport`.
+      properties:
+        status: { enum: [UP, DOWN] }
+        ready: { type: boolean }
+        checks: { $ref: '#/components/schemas/HealthReadyChecks' }
+      required: [status, ready, checks]
+      additionalProperties: false
+
+    # --- BYOK, workspace LLM configuration, and optional Free Trial [PROPOSED] ---
+    ByokProvider:
+      enum: [anthropic, openai, gemini]
+    LlmProvider:
+      enum: [anthropic, openai, gemini, fake]
+    LlmCredentialStatus:
+      enum: [active, invalid, revoked]
+    LlmConfigPurpose:
+      enum: [default, planner, coder, reviewer]
+    LlmModePreference:
+      enum: [byok_only, free_trial]
+    FreeTrialStatus:
+      enum: [eligible, active, exhausted, suspended, expired]
+    LlmModelCapabilities:
+      type: object
+      properties:
+        toolCalling: { type: boolean }
+        structuredOutput: { type: boolean }
+        streaming: { type: boolean }
+      required: [toolCalling, structuredOutput, streaming]
+      additionalProperties: false
+    LlmModelInfo:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/NonEmptyText' }
+        displayName: { $ref: '#/components/schemas/NonEmptyText' }
+        contextWindow: { type: integer, minimum: 1 }
+        capabilities: { $ref: '#/components/schemas/LlmModelCapabilities' }
+        enabled: { type: boolean }
+      required: [id, displayName, contextWindow, capabilities, enabled]
+      additionalProperties: false
+    LlmProviderInfo:
+      type: object
+      properties:
+        provider: { $ref: '#/components/schemas/LlmProvider' }
+        displayName: { $ref: '#/components/schemas/NonEmptyText' }
+        requiresApiKey: { type: boolean }
+        models:
+          type: array
+          items: { $ref: '#/components/schemas/LlmModelInfo' }
+      required: [provider, displayName, requiresApiKey, models]
+      additionalProperties: false
+    LlmProvidersResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LlmProviderInfo' }
+      required: [items]
+      additionalProperties: false
+    LlmCredential:
+      type: object
+      description: Metadata only; plaintext and encrypted key bytes are never returned.
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        workspaceId: { $ref: '#/components/schemas/Id' }
+        userId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: Null means workspace-shared credential.
+        provider: { $ref: '#/components/schemas/ByokProvider' }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        keyHint:
+          type: string
+          pattern: '^\.\.\.[A-Za-z0-9]{4}$'
+          description: Last 4 characters only, e.g. `...9a4F`.
+        status: { $ref: '#/components/schemas/LlmCredentialStatus' }
+        lastValidatedAt:
+          anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
+        createdBy: { $ref: '#/components/schemas/Id' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        revokedAt:
+          anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
+      required: [id, workspaceId, userId, provider, label, keyHint, status, lastValidatedAt, createdBy, createdAt, revokedAt]
+      additionalProperties: false
+    LlmCredentialListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LlmCredential' }
+      required: [items]
+      additionalProperties: false
+    CreateLlmCredentialRequest:
+      type: object
+      properties:
+        provider: { $ref: '#/components/schemas/ByokProvider' }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        apiKey:
+          type: string
+          minLength: 1
+          maxLength: 500
+          format: password
+          description: Secret API key; encrypted at rest and never returned or logged.
+      required: [provider, label, apiKey]
+      additionalProperties: false
+    ValidateLlmCredentialResponse:
+      type: object
+      properties:
+        valid: { type: boolean }
+        checkedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [valid, checkedAt]
+      additionalProperties: false
+    LlmConfigItem:
+      type: object
+      properties:
+        purpose: { $ref: '#/components/schemas/LlmConfigPurpose' }
+        credentialId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        provider: { $ref: '#/components/schemas/LlmProvider' }
+        model: { type: string, minLength: 1, maxLength: 150 }
+        modePreference: { $ref: '#/components/schemas/LlmModePreference' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [purpose, credentialId, provider, model, modePreference, updatedAt]
+      additionalProperties: false
+    LlmConfigResponse:
+      type: object
+      description: Proposed wrapper listing configured workspace LLM entries by purpose.
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LlmConfigItem' }
+      required: [items]
+      additionalProperties: false
+    UpdateLlmConfigRequest:
+      type: object
+      properties:
+        purpose: { $ref: '#/components/schemas/LlmConfigPurpose' }
+        credentialId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        provider: { $ref: '#/components/schemas/LlmProvider' }
+        model: { type: string, minLength: 1, maxLength: 150 }
+        modePreference: { $ref: '#/components/schemas/LlmModePreference' }
+      required: [purpose, provider, model, modePreference]
+      additionalProperties: false
+    FreeTrialStatusResponse:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        status: { $ref: '#/components/schemas/FreeTrialStatus' }
+        remainingMicro: { $ref: '#/components/schemas/MicroUsd' }
+        rpmLeft: { type: integer, minimum: 0 }
+        rpdLeft: { type: integer, minimum: 0 }
+      required: [enabled, status, remainingMicro, rpmLeft, rpdLeft]
+      additionalProperties: false

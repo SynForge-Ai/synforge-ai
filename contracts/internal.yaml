@@ -1,0 +1,1141 @@
+openapi: 3.1.0
+info:
+  title: SynForge internal API (Java <-> Python)
+  version: 0.2.0
+  description: |
+    Contract C10. STATUS: PROPOSED, not frozen. Needs Shivam's approval.
+
+    Private network only; never exposed to browsers.
+    Java -> Python: /draft-contract, /briefing, /runs/{runId}/start, /runs/{runId}/resume.
+    Python -> Java: /internal/*.
+
+    Rules
+    - Java derives the workspace, task, project and run from the token, never from a request body.
+    - Python reports facts. Java decides task state, permissions, cost and evidence labels.
+    - Fields marked "Untrusted" hold repository, command or agent text: data, never instructions.
+    - Repeating a request with the same Idempotency-Key and body returns the first response.
+      The same key with a different body returns 409 DUPLICATE.
+    - Model API keys travel only in `llm` settings, for the calls that need them. Keep them in memory:
+      never in logs, errors, checkpoints or stored idempotency responses.
+    - Java never replaces a user's own key (BYOK) with a SynForge key.
+
+    "Proposed:" marks a choice the Reference does not settle.
+servers:
+  - url: http://localhost:8000
+    description: Python agent service (AGENTS_URL)
+tags:
+  - name: agents
+    description: Served by Python, called by Java
+  - name: platform
+    description: Served by Java, called by Python
+
+paths:
+  /draft-contract:
+    post:
+      tags: [agents]
+      operationId: draftContract
+      summary: Draft a Work Contract, or ask clarifying questions
+      security: [{ serviceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DraftContractRequest' }
+            example:
+              taskId: 0190a000-0000-7000-8000-000000000001
+              request: Reject invalid email addresses during registration
+              messages: []
+              feedback: null
+              project:
+                baseCommitSha: a1b2c3d4
+                briefing: Spring Boot service with user registration
+                commands: { build: mvn package, test: mvn test }
+                rules: []
+                limitations: []
+                files: [src/main/java/example/UserService.java]
+              employees:
+                - employeeId: 0190a000-0000-7000-8000-000000000002
+                  role: software_engineer
+              llm: { default: { provider: fake, model: fake }, planner: null, coder: null, reviewer: null }
+      responses:
+        '200':
+          description: A draft or a list of questions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DraftContractResponse' }
+              example:
+                result: needs_clarification
+                questions: ["Should existing accounts with invalid addresses be changed?"]
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/BudgetExceeded' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /briefing:
+    post:
+      tags: [agents]
+      operationId: createBriefing
+      summary: Summarise an analysed project
+      security: [{ serviceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BriefingRequest' }
+            example:
+              projectId: 0190a000-0000-7000-8000-000000000003
+              commitSha: a1b2c3d4
+              commands: { build: mvn package, test: mvn test }
+              buildResult: passed
+              testResult: not_run
+              limitations: [No tests found]
+              files: [pom.xml]
+              excerpts:
+                - { path: pom.xml, content: <project/>, truncated: false }
+              llm: { default: { provider: fake, model: fake }, planner: null, coder: null, reviewer: null }
+      responses:
+        '200':
+          description: Briefing text
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BriefingResponse' }
+              example:
+                summary: A small Maven service.
+                keyAreas: [{ path: pom.xml, purpose: Build definition }]
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/BudgetExceeded' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /runs/{runId}/start:
+    post:
+      tags: [agents]
+      operationId: startRun
+      summary: Start the agent graph for a run
+      description: |
+        Returns once the run is accepted; progress arrives through /internal/events.
+        Starting a run that already started returns 202 and does not start it twice.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/RunId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartRunRequest' }
+      responses:
+        '202': { $ref: '#/components/responses/RunAccepted' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /runs/{runId}/resume:
+    post:
+      tags: [agents]
+      operationId: resumeRun
+      summary: Resume a run from its checkpoint
+      description: |
+        Only Java calls this, after checking the user. Python must use the token from this
+        request from now on and must not store tokens in the checkpoint.
+      security: [{ runToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResumeRunRequest' }
+            example:
+              reason: answer
+              questionId: 0190a000-0000-7000-8000-000000000004
+              answer: Leave existing accounts unchanged.
+              llm: { default: { provider: fake, model: fake }, planner: null, coder: null, reviewer: null }
+      responses:
+        '202': { $ref: '#/components/responses/RunAccepted' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /internal/budget/reserve:
+    servers: &platform
+      - url: http://localhost:8080
+        description: Java platform. PLATFORM_INTERNAL_URL already ends in /internal.
+    post:
+      tags: [platform]
+      operationId: reserveBudget
+      summary: Reserve budget before one model call
+      description: |
+        Also carries run control and unread guidance (D-19). Python calls the model only when
+        `result` is `reserved`.
+      security: [{ runToken: [] }, { serviceToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReserveRequest' }
+            example:
+              employeeId: 0190a000-0000-7000-8000-000000000002
+              purpose: coder
+              model: fake
+              estimatedInputTokens: 4000
+              maxOutputTokens: 1000
+              appliedGuidanceIds: []
+      responses:
+        '200':
+          description: Reservation decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReserveResponse' }
+              example:
+                result: reserved
+                reservationId: 0190a000-0000-7000-8000-000000000005
+                reservedMicroUsd: 12000
+                guidance: []
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BudgetExceeded' }
+
+  /internal/budget/settle:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: settleBudget
+      summary: Report actual usage for a reservation
+      description: Sent after every reserved call, including failed ones (zero tokens if none were billed).
+      security: [{ runToken: [] }, { serviceToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettleRequest' }
+            example:
+              reservationId: 0190a000-0000-7000-8000-000000000005
+              model: fake
+              inputTokens: 3900
+              outputTokens: 420
+              providerRequestId: null
+              promptVersion: software_engineer.v1
+      responses:
+        '200':
+          description: Settled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SettleResponse' }
+              example: { costMicroUsd: 9800 }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /internal/tools:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: callTool
+      summary: Run one tool through the Tool Gateway
+      description: |
+        Unknown tools and unknown arguments are rejected with 400. A policy denial is a normal
+        200 response with `result: denied`, so the agent sees it as a final answer.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ToolRequest' }
+            example:
+              employeeId: 0190a000-0000-7000-8000-000000000002
+              stepSeq: 3
+              stage: test
+              call: { tool: run_command, args: { command: mvn test } }
+      responses:
+        '200':
+          description: Tool outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ToolResponse' }
+              example:
+                result: executed
+                toolCallId: 0190a000-0000-7000-8000-000000000006
+                status: ok
+                output: Tests run 38, Failures 0
+                truncated: false
+                exitCode: 0
+                durationMs: 5300
+                outputArtifactId: null
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /internal/events:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: reportEvent
+      summary: Report run progress, a hand-off, a finding or the end of a graph turn
+      description: |
+        Java sets `seq` and `at`, stores the data and publishes activity events.
+        Python does not report commands, file changes, checks or permissions: Java sees those itself.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgentEvent' }
+            example:
+              type: step.summary
+              employeeId: 0190a000-0000-7000-8000-000000000002
+              stage: code
+              payload: { stepSeq: 3, summary: Added server-side validation, status: completed }
+      responses:
+        '204': { description: Stored }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /internal/checkpoints:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: saveCheckpoint
+      summary: Save progress that any model can continue from
+      description: |
+        Sent after each completed step, mutating tool call and check, and before every wait,
+        pause or provider switch (Reference 9.10). Java adds the repository state and check
+        results, and marks the checkpoint verified only when its own records confirm the
+        completed actions.
+        Proposed: Java takes the job and fence from the token, because Python never receives them.
+        A stale worker gets 409.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveCheckpointRequest' }
+            example:
+              stage: code
+              stepSeq: 3
+              contextSummary: Registration is handled in UserService. Validation is missing.
+              completedActions:
+                - { toolCallId: 0190a000-0000-7000-8000-000000000006, summary: Added email validation }
+              currentAction: null
+              pendingActions: [Add tests for invalid addresses]
+              decisions: [Validate on the server only]
+              nextAction: Add tests for invalid addresses
+              provider: fake
+              model: fake
+              langgraphCheckpointId: null
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaveCheckpointResponse' }
+              example: { checkpointId: 0190a000-0000-7000-8000-000000000007, seq: 4 }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /internal/checkpoints/latest:
+    servers: *platform
+    get:
+      tags: [platform]
+      operationId: getLatestCheckpoint
+      summary: Read the latest verified checkpoint of this run
+      description: 404 means nothing is verified yet, so the run starts from its first step.
+      security: [{ runToken: [] }]
+      responses:
+        '200':
+          description: The latest verified checkpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Checkpoint' }
+              example:
+                checkpointId: 0190a000-0000-7000-8000-000000000007
+                seq: 4
+                contractVersion: 1
+                baseCommitSha: a1b2c3d4
+                headCommitSha: null
+                modifiedFiles: [src/main/java/example/UserService.java]
+                checks: { build: passed, test: not_run, scan: not_run }
+                progress:
+                  stage: code
+                  stepSeq: 3
+                  contextSummary: Registration is handled in UserService. Validation is missing.
+                  completedActions:
+                    - { toolCallId: 0190a000-0000-7000-8000-000000000006, summary: Added email validation }
+                  currentAction: null
+                  pendingActions: [Add tests for invalid addresses]
+                  decisions: [Validate on the server only]
+                  nextAction: Add tests for invalid addresses
+                  provider: fake
+                  model: fake
+                  langgraphCheckpointId: null
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /internal/llm/failover:
+    servers: *platform
+    post:
+      tags: [platform]
+      operationId: requestFailover
+      summary: Report a failed model provider and ask what to do next
+      description: |
+        Save a checkpoint first. Java either returns another provider or pauses the run.
+        A BYOK run only ever moves to another provider that the user configured.
+        Java must not store the API key with the idempotency response. For a repeated request it
+        returns the same decision and reads the key again.
+      security: [{ runToken: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FailoverRequest' }
+            example:
+              purpose: coder
+              fromProvider: anthropic
+              fromModel: example-model
+              errorCategory: rate_limited
+              httpStatus: 429
+      responses:
+        '200':
+          description: Continue with another provider, or pause
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FailoverResponse' }
+              example: { result: paused, reason: BYOK_RATE_LIMITED }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+components:
+  securitySchemes:
+    runToken:
+      type: http
+      scheme: bearer
+      description: Per-run token issued by Java. Both directions use it for one run only.
+    serviceToken:
+      type: http
+      scheme: bearer
+      description: |
+        Short-lived token signed by Java for one draft or briefing (D-18).
+        Proposed: Python also uses it to reserve and settle budget for that call.
+
+  parameters:
+    RunId:
+      name: runId
+      in: path
+      required: true
+      description: Also the LangGraph thread_id. Must match the token.
+      schema: { $ref: '#/components/schemas/Id' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Derived from the graph node, so a node that runs again sends the same key.
+        During a run it must start with the run ID, because tool call keys are unique across all runs.
+      schema: { type: string, minLength: 1, maxLength: 200 }
+
+  responses:
+    RunAccepted:
+      description: Accepted
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RunAccepted' }
+    ValidationFailed:
+      description: VALIDATION_FAILED
+      content: &error
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: UNAUTHENTICATED. Token missing, expired, or issued for something else.
+      content: *error
+    NotFound:
+      description: NOT_FOUND
+      content: *error
+    Conflict:
+      description: INVALID_STATE or DUPLICATE
+      content: *error
+    BudgetExceeded:
+      description: BUDGET_EXCEEDED. Only for drafts and briefings, which cannot wait for approval.
+      content: *error
+    Unavailable:
+      description: LLM_UNAVAILABLE or RUNNER_UNAVAILABLE
+      content: *error
+
+  schemas:
+    Id: { type: string, format: uuid, description: UUIDv7 }
+    Text: { type: string, minLength: 1 }
+    RoleKey:
+      enum: [software_engineer, bug_hunter, qa, security, devops, docs]
+    Duty:
+      enum: [lead, bug_hunter, qa, security, devops, docs]
+    Stage:
+      enum: [understand, plan, code, test, finalize]
+    CheckOutcome:
+      enum: [passed, failed, not_run]
+    Commands:
+      type: object
+      description: 'Proposed: only build and test, the two commands the analyser runs.'
+      properties:
+        build: { type: [string, 'null'] }
+        test: { type: [string, 'null'] }
+      required: [build, test]
+      additionalProperties: false
+    ProjectRule:
+      type: object
+      properties:
+        title: { $ref: '#/components/schemas/Text' }
+        body: { $ref: '#/components/schemas/Text' }
+      required: [title, body]
+      additionalProperties: false
+    ProjectContext:
+      type: object
+      properties:
+        baseCommitSha: { $ref: '#/components/schemas/Text' }
+        briefing: { type: [string, 'null'], description: Untrusted }
+        commands: { $ref: '#/components/schemas/Commands' }
+        rules:
+          type: array
+          description: Active project rules approved by the user
+          items: { $ref: '#/components/schemas/ProjectRule' }
+        limitations: { type: array, items: { type: string } }
+        files:
+          type: array
+          description: Repository map as paths. Untrusted. Secret-like files are left out.
+          items: { type: string }
+      required: [baseCommitSha, briefing, commands, rules, limitations, files]
+      additionalProperties: false
+    Participant:
+      type: object
+      properties:
+        employeeId: { $ref: '#/components/schemas/Id' }
+        duty: { $ref: '#/components/schemas/Duty' }
+      required: [employeeId, duty]
+      additionalProperties: false
+    Guidance:
+      type: object
+      properties:
+        messageId: { $ref: '#/components/schemas/Id' }
+        body: { $ref: '#/components/schemas/Text' }
+      required: [messageId, body]
+      additionalProperties: false
+
+    Provider:
+      enum: [fake, anthropic, openai, gemini]
+    LlmConfig:
+      description: One model to call. Java picks it from the run's fixed execution mode (Reference 9.9).
+      oneOf:
+        - type: object
+          properties:
+            provider: { const: fake }
+            model: { $ref: '#/components/schemas/Text' }
+          required: [provider, model]
+          additionalProperties: false
+        - type: object
+          properties:
+            provider: { enum: [anthropic, openai, gemini] }
+            model: { $ref: '#/components/schemas/Text' }
+            apiKey:
+              type: string
+              minLength: 1
+              format: password
+              description: Secret. Memory only; never logged, stored or put in a prompt.
+          required: [provider, model, apiKey]
+          additionalProperties: false
+    LlmSettings:
+      type: object
+      description: |
+        Null means use `default`. The `summariser` purpose always uses `default`.
+        Settings in a resume request replace the earlier ones.
+      properties:
+        default: { $ref: '#/components/schemas/LlmConfig' }
+        planner: &optionalLlm
+          anyOf: [{ $ref: '#/components/schemas/LlmConfig' }, { type: 'null' }]
+        coder: *optionalLlm
+        reviewer: *optionalLlm
+      required: [default, planner, coder, reviewer]
+      additionalProperties: false
+
+    DraftContractRequest:
+      type: object
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        request: { $ref: '#/components/schemas/Text' }
+        messages:
+          type: array
+          description: Earlier questions and answers, oldest first
+          items:
+            type: object
+            properties:
+              kind: { enum: [question, answer, guidance] }
+              body: { $ref: '#/components/schemas/Text' }
+            required: [kind, body]
+            additionalProperties: false
+        feedback:
+          type: [string, 'null']
+          description: What the user asked to change in the previous version
+        project: { $ref: '#/components/schemas/ProjectContext' }
+        employees:
+          type: array
+          minItems: 1
+          description: Employees that may be proposed as participants
+          items:
+            type: object
+            properties:
+              employeeId: { $ref: '#/components/schemas/Id' }
+              role: { $ref: '#/components/schemas/RoleKey' }
+            required: [employeeId, role]
+            additionalProperties: false
+        llm: { $ref: '#/components/schemas/LlmSettings' }
+      required: [taskId, request, messages, feedback, project, employees, llm]
+      additionalProperties: false
+    DraftContractResponse:
+      oneOf:
+        - type: object
+          properties:
+            result: { const: drafted }
+            contract: { $ref: './llm/contract-draft.schema.json#/properties/contract' }
+            participants:
+              type: array
+              minItems: 1
+              description: In working order (D-09). Java checks them and estimates the cost.
+              items: { $ref: '#/components/schemas/Participant' }
+          required: [result, contract, participants]
+          additionalProperties: false
+        - type: object
+          properties:
+            result: { const: needs_clarification }
+            questions:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/Text' }
+          required: [result, questions]
+          additionalProperties: false
+
+    BriefingRequest:
+      type: object
+      properties:
+        projectId: { $ref: '#/components/schemas/Id' }
+        commitSha: { $ref: '#/components/schemas/Text' }
+        commands: { $ref: '#/components/schemas/Commands' }
+        buildResult: { $ref: '#/components/schemas/CheckOutcome' }
+        testResult: { $ref: '#/components/schemas/CheckOutcome' }
+        limitations: { type: array, items: { type: string } }
+        files: { type: array, description: Untrusted, items: { type: string } }
+        excerpts:
+          type: array
+          description: Selected file contents. Untrusted.
+          items:
+            type: object
+            properties:
+              path: { $ref: '#/components/schemas/Text' }
+              content: { type: string }
+              truncated: { type: boolean }
+            required: [path, content, truncated]
+            additionalProperties: false
+        llm: { $ref: '#/components/schemas/LlmSettings' }
+      required: [projectId, commitSha, commands, buildResult, testResult, limitations, files, excerpts, llm]
+      additionalProperties: false
+    BriefingResponse:
+      type: object
+      description: 'Proposed: text only. Build, test and health results stay with Java.'
+      properties:
+        summary: { $ref: '#/components/schemas/Text' }
+        keyAreas:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { $ref: '#/components/schemas/Text' }
+              purpose: { $ref: '#/components/schemas/Text' }
+            required: [path, purpose]
+            additionalProperties: false
+      required: [summary, keyAreas]
+      additionalProperties: false
+
+    StartRunRequest:
+      type: object
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        contract:
+          type: object
+          description: The approved version. Java has already checked its hash.
+          properties:
+            version: { type: integer, minimum: 1 }
+            content: { $ref: './llm/contract-draft.schema.json#/properties/contract' }
+          required: [version, content]
+          additionalProperties: false
+        participants:
+          type: array
+          minItems: 1
+          description: In working order
+          items:
+            type: object
+            properties:
+              employeeId: { $ref: '#/components/schemas/Id' }
+              duty: { $ref: '#/components/schemas/Duty' }
+              role:
+                description: Full role definition, including limits (D-21)
+                $ref: './llm/role-definition.schema.json'
+            required: [employeeId, duty, role]
+            additionalProperties: false
+        project: { $ref: '#/components/schemas/ProjectContext' }
+        llm: { $ref: '#/components/schemas/LlmSettings' }
+      required: [taskId, contract, participants, project, llm]
+      additionalProperties: false
+    RunAccepted:
+      type: object
+      properties:
+        runId: { $ref: '#/components/schemas/Id' }
+      required: [runId]
+      additionalProperties: false
+    ResumeRunRequest:
+      oneOf:
+        - type: object
+          description: The user answered an ask_user question
+          properties:
+            reason: { const: answer }
+            questionId: { $ref: '#/components/schemas/Id' }
+            answer: { $ref: '#/components/schemas/Text' }
+            llm: { $ref: '#/components/schemas/LlmSettings' }
+          required: [reason, questionId, answer, llm]
+          additionalProperties: false
+        - type: object
+          description: The user decided a permission or budget approval
+          properties:
+            reason: { const: approval }
+            approvalId: { $ref: '#/components/schemas/Id' }
+            decision: { enum: [approved, rejected] }
+            llm: { $ref: '#/components/schemas/LlmSettings' }
+          required: [reason, approvalId, decision, llm]
+          additionalProperties: false
+        - type: object
+          description: The user lifted a pause, or a worker is recovering the run after a crash
+          properties:
+            reason: { enum: [unpaused, recovery] }
+            llm: { $ref: '#/components/schemas/LlmSettings' }
+          required: [reason, llm]
+          additionalProperties: false
+
+    ReserveRequest:
+      type: object
+      properties:
+        employeeId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: Null for drafts and briefings
+        purpose: { enum: [planner, coder, reviewer, summariser] }
+        model: { $ref: '#/components/schemas/Text' }
+        estimatedInputTokens: { type: integer, minimum: 0 }
+        maxOutputTokens: { type: integer, minimum: 1 }
+        appliedGuidanceIds:
+          type: array
+          description: Guidance now saved in the checkpoint. Java marks it consumed only then.
+          items: { $ref: '#/components/schemas/Id' }
+      required: [employeeId, purpose, model, estimatedInputTokens, maxOutputTokens, appliedGuidanceIds]
+      additionalProperties: false
+    ReserveResponse:
+      oneOf:
+        - type: object
+          properties:
+            result: { const: reserved }
+            reservationId: { $ref: '#/components/schemas/Id' }
+            reservedMicroUsd: { type: integer, minimum: 0 }
+            guidance:
+              type: array
+              description: Unread user guidance, oldest first. Empty for drafts and briefings.
+              items: { $ref: '#/components/schemas/Guidance' }
+          required: [result, reservationId, reservedMicroUsd, guidance]
+          additionalProperties: false
+        - type: object
+          description: Over a limit. Save the checkpoint and wait for resume.
+          properties:
+            result: { const: approval_required }
+            approvalId: { $ref: '#/components/schemas/Id' }
+          required: [result, approvalId]
+          additionalProperties: false
+        - type: object
+          description: |
+            Do not call the model. `pause` also covers stop-all and a paused employee:
+            save the checkpoint and wait. `cancel` ends the graph.
+          properties:
+            result: { const: halted }
+            action: { enum: [pause, cancel] }
+          required: [result, action]
+          additionalProperties: false
+    SettleRequest:
+      type: object
+      description: 'Proposed: Python reports tokens and Java sets the price, so agents cannot affect cost.'
+      properties:
+        reservationId: { $ref: '#/components/schemas/Id' }
+        model: { $ref: '#/components/schemas/Text' }
+        inputTokens: { type: integer, minimum: 0 }
+        outputTokens: { type: integer, minimum: 0 }
+        providerRequestId: { type: [string, 'null'] }
+        promptVersion: { $ref: '#/components/schemas/Text' }
+      required: [reservationId, model, inputTokens, outputTokens, providerRequestId, promptVersion]
+      additionalProperties: false
+    SettleResponse:
+      type: object
+      properties:
+        costMicroUsd: { type: integer, minimum: 0 }
+      required: [costMicroUsd]
+      additionalProperties: false
+
+    ToolRequest:
+      type: object
+      properties:
+        employeeId: { $ref: '#/components/schemas/Id' }
+        stepSeq:
+          type: integer
+          minimum: 1
+          description: Step number within the run. Java creates the run_steps row on first use.
+        stage: { $ref: '#/components/schemas/Stage' }
+        call: { $ref: '#/components/schemas/ToolCall' }
+      required: [employeeId, stepSeq, stage, call]
+      additionalProperties: false
+    ToolCall:
+      description: 'The nine tools of Reference 9.5. Proposed: the argument names.'
+      oneOf:
+        - type: object
+          properties:
+            tool: { const: list_files }
+            args:
+              type: object
+              properties:
+                path: { $ref: '#/components/schemas/Text' }
+              required: [path]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: read_file }
+            args:
+              type: object
+              properties:
+                path: { $ref: '#/components/schemas/Text' }
+                startLine: { type: integer, minimum: 1 }
+                endLine: { type: integer, minimum: 1 }
+              required: [path]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: search_code }
+            args:
+              type: object
+              properties:
+                query: { $ref: '#/components/schemas/Text' }
+                path: { $ref: '#/components/schemas/Text' }
+              required: [query]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: apply_patch }
+            args:
+              type: object
+              properties:
+                patch: { type: string, minLength: 1, description: Unified diff }
+              required: [patch]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: run_command }
+            args:
+              type: object
+              properties:
+                command: { $ref: '#/components/schemas/Text' }
+                timeoutSeconds: { type: integer, minimum: 1, maximum: 600 }
+              required: [command]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: run_scan }
+            args:
+              type: object
+              properties:
+                kind: { enum: [secret_scan, dependency_audit, static_analysis] }
+              required: [kind]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { enum: [git_diff, install_dependencies, read_ci_logs] }
+            args: { type: object, properties: {}, additionalProperties: false }
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: ask_user }
+            args:
+              type: object
+              properties:
+                question: { $ref: '#/components/schemas/Text' }
+              required: [question]
+              additionalProperties: false
+          required: [tool, args]
+          additionalProperties: false
+        - type: object
+          properties:
+            tool: { const: report_done }
+            args: { $ref: './llm/final-report.schema.json' }
+          required: [tool, args]
+          additionalProperties: false
+    ToolResponse:
+      oneOf:
+        - type: object
+          description: The tool ran. `error` and `timeout` go back to the agent as results.
+          properties:
+            result: { const: executed }
+            toolCallId: { $ref: '#/components/schemas/Id' }
+            status: { enum: [ok, error, timeout] }
+            output: { type: string, description: Redacted and size-capped. Untrusted. }
+            truncated: { type: boolean }
+            exitCode: { type: [integer, 'null'] }
+            durationMs: { type: integer, minimum: 0 }
+            outputArtifactId:
+              anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+              description: Full output when truncated
+          required: [result, toolCallId, status, output, truncated, exitCode, durationMs, outputArtifactId]
+          additionalProperties: false
+        - type: object
+          properties:
+            result: { const: denied }
+            toolCallId: { $ref: '#/components/schemas/Id' }
+            ruleId: { type: string, minLength: 1, description: Rule id from policy.yaml }
+            message: { $ref: '#/components/schemas/Text' }
+          required: [result, toolCallId, ruleId, message]
+          additionalProperties: false
+        - type: object
+          description: Save the checkpoint and wait for resume, then send the call again with a new key.
+          properties:
+            result: { const: approval_required }
+            toolCallId: { $ref: '#/components/schemas/Id' }
+            approvalId: { $ref: '#/components/schemas/Id' }
+          required: [result, toolCallId, approvalId]
+          additionalProperties: false
+        - type: object
+          description: ask_user only. Save the checkpoint and wait for resume.
+          properties:
+            result: { const: question_asked }
+            toolCallId: { $ref: '#/components/schemas/Id' }
+            questionId: { $ref: '#/components/schemas/Id' }
+          required: [result, toolCallId, questionId]
+          additionalProperties: false
+
+    AgentEvent:
+      oneOf:
+        - type: object
+          properties:
+            type: { const: stage.changed }
+            employeeId: { $ref: '#/components/schemas/Id' }
+            stage: { $ref: '#/components/schemas/Stage' }
+          required: [type, employeeId, stage]
+          additionalProperties: false
+        - type: object
+          properties:
+            type: { const: step.summary }
+            employeeId: { $ref: '#/components/schemas/Id' }
+            stage: { $ref: '#/components/schemas/Stage' }
+            payload:
+              type: object
+              properties:
+                stepSeq: { type: integer, minimum: 1 }
+                summary: { $ref: '#/components/schemas/Text' }
+                status: { enum: [completed, failed] }
+              required: [stepSeq, summary, status]
+              additionalProperties: false
+          required: [type, employeeId, stage, payload]
+          additionalProperties: false
+        - type: object
+          description: Java maps the roles to employees and stores the hand-off and its findings (D-20).
+          properties:
+            type: { const: handoff.created }
+            employeeId: { $ref: '#/components/schemas/Id' }
+            stage: { $ref: '#/components/schemas/Stage' }
+            payload: { $ref: './llm/handoff.schema.json' }
+          required: [type, employeeId, stage, payload]
+          additionalProperties: false
+        - type: object
+          description: Only for a finding that is not part of a hand-off, so none is stored twice.
+          properties:
+            type: { const: finding.raised }
+            employeeId: { $ref: '#/components/schemas/Id' }
+            stage: { $ref: '#/components/schemas/Stage' }
+            payload:
+              type: object
+              properties:
+                severity: { enum: [info, low, medium, high, critical] }
+                description: { $ref: '#/components/schemas/Text' }
+                location: { type: [string, 'null'] }
+              required: [severity, description, location]
+              additionalProperties: false
+          required: [type, employeeId, stage, payload]
+          additionalProperties: false
+        - type: object
+          description: |
+            Proposed: internal only, not an SSE event. The graph has stopped and its checkpoint is
+            saved. This is a report; Java decides the run status and task state.
+          properties:
+            type: { const: graph.stopped }
+            payload:
+              oneOf:
+                - type: object
+                  properties:
+                    outcome: { enum: [finished, waiting, cancelled] }
+                  required: [outcome]
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    outcome: { const: failed }
+                    cause:
+                      enum: [stuck, step_limit, time_limit, invalid_model_output, repeated_denials, round_limit, llm_unavailable, internal_error]
+                    message: { type: string, minLength: 1, description: Redacted. Untrusted. }
+                  required: [outcome, cause, message]
+                  additionalProperties: false
+          required: [type, payload]
+          additionalProperties: false
+
+    SaveCheckpointRequest:
+      type: object
+      description: |
+        What the agent knows. Text is redacted and Untrusted. No keys or tokens, and no
+        provider-specific content, so a different model can continue.
+      properties:
+        stage: { $ref: '#/components/schemas/Stage' }
+        stepSeq: { type: integer, minimum: 1, description: Same number as in ToolRequest }
+        contextSummary: { $ref: '#/components/schemas/Text' }
+        completedActions:
+          type: array
+          items:
+            type: object
+            properties:
+              toolCallId: { $ref: '#/components/schemas/Id' }
+              summary: { $ref: '#/components/schemas/Text' }
+            required: [toolCallId, summary]
+            additionalProperties: false
+        currentAction:
+          description: |
+            A tool call whose result has not arrived. To recover, send the same call with the same
+            key: Java returns the stored result instead of running it twice.
+          anyOf:
+            - type: object
+              properties:
+                idempotencyKey: { type: string, minLength: 1, maxLength: 200 }
+                summary: { $ref: '#/components/schemas/Text' }
+              required: [idempotencyKey, summary]
+              additionalProperties: false
+            - type: 'null'
+        pendingActions: { type: array, items: { $ref: '#/components/schemas/Text' } }
+        decisions: { type: array, items: { $ref: '#/components/schemas/Text' } }
+        nextAction: { type: [string, 'null'] }
+        provider: { $ref: '#/components/schemas/Provider' }
+        model: { $ref: '#/components/schemas/Text' }
+        langgraphCheckpointId: { type: [string, 'null'] }
+      required: [stage, stepSeq, contextSummary, completedActions, currentAction, pendingActions, decisions, nextAction, provider, model, langgraphCheckpointId]
+      additionalProperties: false
+    SaveCheckpointResponse:
+      type: object
+      properties:
+        checkpointId: { $ref: '#/components/schemas/Id' }
+        seq: { type: integer, minimum: 1 }
+      required: [checkpointId, seq]
+      additionalProperties: false
+    Checkpoint:
+      type: object
+      description: 'Proposed: everything outside `progress` is set by Java, so an agent cannot claim a passed check.'
+      properties:
+        checkpointId: { $ref: '#/components/schemas/Id' }
+        seq: { type: integer, minimum: 1 }
+        contractVersion: { type: integer, minimum: 1 }
+        baseCommitSha: { $ref: '#/components/schemas/Text' }
+        headCommitSha: { type: [string, 'null'] }
+        modifiedFiles: { type: array, items: { $ref: '#/components/schemas/Text' } }
+        checks:
+          type: object
+          properties:
+            build: { $ref: '#/components/schemas/CheckOutcome' }
+            test: { $ref: '#/components/schemas/CheckOutcome' }
+            scan: { $ref: '#/components/schemas/CheckOutcome' }
+          required: [build, test, scan]
+          additionalProperties: false
+        progress: { $ref: '#/components/schemas/SaveCheckpointRequest' }
+      required: [checkpointId, seq, contractVersion, baseCommitSha, headCommitSha, modifiedFiles, checks, progress]
+      additionalProperties: false
+
+    FailoverRequest:
+      type: object
+      properties:
+        purpose: { enum: [planner, coder, reviewer, summariser] }
+        fromProvider: { $ref: '#/components/schemas/Provider' }
+        fromModel: { $ref: '#/components/schemas/Text' }
+        errorCategory:
+          description: |
+            `auth_invalid` is reported so Java can mark the key invalid; it never switches provider.
+            `invalid_request` and `content_filtered` are not sent, because no provider switch helps.
+          enum: [auth_invalid, context_exceeded, rate_limited, timeout, provider_unavailable]
+        httpStatus: { type: [integer, 'null'], minimum: 100, maximum: 599 }
+      required: [purpose, fromProvider, fromModel, errorCategory, httpStatus]
+      additionalProperties: false
+    FailoverResponse:
+      oneOf:
+        - type: object
+          description: Rebuild the context from the latest checkpoint and continue with this model.
+          properties:
+            result: { const: switched }
+            config: { $ref: '#/components/schemas/LlmConfig' }
+          required: [result, config]
+          additionalProperties: false
+        - type: object
+          description: Stop and wait for resume.
+          properties:
+            result: { const: paused }
+            reason:
+              enum: [BYOK_KEY_INVALID, BYOK_RATE_LIMITED, BYOK_PROVIDER_UNAVAILABLE, FREE_TRIAL_QUOTA_EXCEEDED, FREE_TRIAL_RATE_LIMITED, FREE_TRIAL_UNAVAILABLE, NO_COMPATIBLE_PROVIDER]
+          required: [result, reason]
+          additionalProperties: false
+
+    Error:
+      type: object
+      description: Same shape and codes as the public API (Reference 14.4)
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              enum: [VALIDATION_FAILED, UNAUTHENTICATED, NOT_FOUND, INVALID_STATE, DUPLICATE, BUDGET_EXCEEDED, LLM_UNAVAILABLE, RUNNER_UNAVAILABLE]
+            message: { $ref: '#/components/schemas/Text' }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+                required: [field, issue]
+                additionalProperties: false
+            requestId: { $ref: '#/components/schemas/Text' }
+          required: [code, message, details, requestId]
+          additionalProperties: false
+      required: [error]
+      additionalProperties: false

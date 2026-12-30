@@ -1,0 +1,32 @@
+{
+  "questions": [
+    {
+      "id": "01940000-0000-7000-8000-000000000045",
+      "taskId": "01940000-0000-7000-8000-000000000040",
+      "authorType": "employee",
+      "authorUserId": null,
+      "authorEmployeeId": "01940000-0000-7000-8000-000000000020",
+      "kind": "question",
+      "body": "Should existing accounts with invalid emails be left unchanged?",
+      "consumedAt": null,
+      "createdAt": "2026-12-27T09:31:00Z"
+    }
+  ],
+  "inProgress": [
+    {
+      "id": "01940000-0000-7000-8000-000000000040",
+      "projectId": "01940000-0000-7000-8000-000000000030",
+      "title": "Reject invalid emails at registration",
+      "request": "Reject invalid email addresses during registration and add tests.",
+      "isDemo": false,
+      "priority": 0,
+      "state": "running",
+      "stateReason": null,
+      "version": 4,
+      "createdAt": "2026-12-27T09:30:00Z",
+      "updatedAt": "2026-12-27T09:45:00Z"
+    }
+  ],
+  "approvals": [],
+  "recent": []
+}

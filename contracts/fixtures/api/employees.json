@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "01940000-0000-7000-8000-000000000020",
+      "roleKey": "software_engineer",
+      "roleVersion": 1,
+      "name": "Ada (Software Engineer)",
+      "status": "available",
+      "firstDayCompletedAt": "2026-12-27T09:20:00Z",
+      "createdAt": "2026-12-27T09:10:00Z"
+    },
+    {
+      "id": "01940000-0000-7000-8000-000000000021",
+      "roleKey": "qa",
+      "roleVersion": 1,
+      "name": "Grace (QA Engineer)",
+      "status": "first_day",
+      "firstDayCompletedAt": null,
+      "createdAt": "2026-12-27T09:12:00Z"
+    }
+  ],
+  "nextCursor": null
+}

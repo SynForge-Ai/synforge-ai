@@ -1,0 +1,26 @@
+{
+  "user": {
+    "id": "01940000-0000-7000-8000-000000000001",
+    "email": "dev@example.com",
+    "name": "Demo Owner",
+    "avatarUrl": null,
+    "status": "active",
+    "createdAt": "2026-12-27T09:00:00Z"
+  },
+  "workspaces": [
+    {
+      "id": "01940000-0000-7000-8000-000000000010",
+      "name": "Acme Engineering",
+      "role": "owner",
+      "stoppedAt": null,
+      "createdAt": "2026-12-27T09:00:00Z"
+    }
+  ],
+  "onboarding": {
+    "role": "engineering_lead",
+    "teamSize": "2-10",
+    "mainProblem": "safe delegation",
+    "completedAt": "2026-12-27T09:05:00Z",
+    "skippedAt": null
+  }
+}

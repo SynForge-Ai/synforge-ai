@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synforge.ai/contracts/llm/role-definition.schema.json",
+  "title": "SynForge AI employee role definition",
+  "type": "object",
+  "properties": {
+    "key": {
+      "enum": [
+        "software_engineer",
+        "bug_hunter",
+        "qa",
+        "security",
+        "devops",
+        "docs"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "taskTypes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "promptRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "modelRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxFixRounds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxRunMinutes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "maxSteps",
+        "maxFixRounds",
+        "maxRunMinutes"
+      ],
+      "additionalProperties": false
+    },
+    "demoTask": {
+      "type": "object",
+      "description": "First-Day demo task (P4-05). Field names are proposed.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sampleRepo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Folder name under e2e/sample-repos"
+        }
+      },
+      "required": [
+        "title",
+        "request",
+        "sampleRepo"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "key",
+    "version",
+    "title",
+    "skills",
+    "limitations",
+    "taskTypes",
+    "tools",
+    "promptRef",
+    "modelRef",
+    "limits",
+    "demoTask"
+  ],
+  "additionalProperties": false
+}

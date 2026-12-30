@@ -1,0 +1,45 @@
+{
+  "stoppedAt": null,
+  "employees": [
+    {
+      "id": "01940000-0000-7000-8000-000000000020",
+      "roleKey": "software_engineer",
+      "roleVersion": 1,
+      "name": "Ada (Software Engineer)",
+      "status": "busy",
+      "firstDayCompletedAt": "2026-12-27T09:20:00Z",
+      "createdAt": "2026-12-27T09:10:00Z"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "01940000-0000-7000-8000-000000000040",
+      "projectId": "01940000-0000-7000-8000-000000000030",
+      "title": "Reject invalid emails at registration",
+      "request": "Reject invalid email addresses during registration and add tests.",
+      "isDemo": false,
+      "priority": 0,
+      "state": "running",
+      "stateReason": null,
+      "version": 4,
+      "createdAt": "2026-12-27T09:30:00Z",
+      "updatedAt": "2026-12-27T09:45:00Z"
+    }
+  ],
+  "approvals": [],
+  "handoffs": [],
+  "spend": {
+    "spentMicro": 145000,
+    "reservedMicro": 25000,
+    "limitMicro": 5000000,
+    "sandboxSeconds": 180
+  },
+  "health": {
+    "queueAgeSeconds": 2,
+    "runnerAvailable": true,
+    "runnerCapacityUsed": 1,
+    "runnerCapacityTotal": 4,
+    "llmCircuitState": "closed",
+    "githubCircuitState": "closed"
+  }
+}

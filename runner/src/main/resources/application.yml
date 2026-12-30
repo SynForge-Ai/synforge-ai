@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: synforge-runner
+
+server:
+  port: 8090
+  # Callers are not authenticated yet (mutual TLS is D-15), so only this machine can connect.
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+synforge:
+  sandbox-runtime: ${SANDBOX_RUNTIME:}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+synforge:
+  sandbox-runtime: ${SANDBOX_RUNTIME:runc}

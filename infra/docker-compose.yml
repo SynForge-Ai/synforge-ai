@@ -1,0 +1,120 @@
+# Local development infrastructure (Architecture section 20.2).
+# Start from repo root:
+#   cp .env.example .env
+#   docker compose --env-file .env -f infra/docker-compose.yml up -d
+#
+# Note: minio/minio was removed from Docker Hub; using Chainguard's pinned MinIO image (non-root UID 65532).
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: synforge
+      POSTGRES_USER: ${DATABASE_USER:-synforge}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-change-me}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-synforge} -d synforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot role initializer so Flyway V8 keeps no hardcoded password and existing volumes also work.
+  agents-db-init:
+    image: postgres:17
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: synforge
+      PGUSER: ${DATABASE_USER:-synforge}
+      PGPASSWORD: ${DATABASE_PASSWORD:-change-me}
+      CHECKPOINT_DATABASE_PASSWORD: ${CHECKPOINT_DATABASE_PASSWORD:-change-me}
+    command:
+      - sh
+      - -c
+      - |
+        psql -v ON_ERROR_STOP=1 <<'SQL'
+        \getenv agents_pw CHECKPOINT_DATABASE_PASSWORD
+        SELECT format('CREATE ROLE synforge_agents LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD %L', :'agents_pw')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'synforge_agents')
+        \gexec
+        SELECT format('ALTER ROLE synforge_agents LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD %L', :'agents_pw')
+        \gexec
+        REVOKE ALL ON SCHEMA public FROM PUBLIC, synforge_agents;
+        SQL
+
+  agents:
+    build:
+      context: ../agents
+    depends_on:
+      postgres:
+        condition: service_healthy
+      agents-db-init:
+        condition: service_completed_successfully
+    environment:
+      PLATFORM_INTERNAL_URL: ${PLATFORM_INTERNAL_URL:-http://host.docker.internal:8080/internal}
+      CHECKPOINT_DATABASE_URL: postgresql://synforge_agents:${CHECKPOINT_DATABASE_PASSWORD:-change-me}@postgres:5432/synforge
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL_PLANNER: ${LLM_MODEL_PLANNER:-}
+      LLM_MODEL_CODER: ${LLM_MODEL_CODER:-}
+      LLM_MODEL_REVIEWER: ${LLM_MODEL_REVIEWER:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:a983f12acfd924339915814eac52147034055aaf58d3f1374f1f51dd4a1bc8e9
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-change-me}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-change-me}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pg: {}
+  minio: {}

@@ -1,0 +1,15 @@
+# Only the service code goes into the image: no secrets, tests or local files.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+.venv/
+venv/
+**/__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tests/
+pytest.ini
+Dockerfile
+.dockerignore

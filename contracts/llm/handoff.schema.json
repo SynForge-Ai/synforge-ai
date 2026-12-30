@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synforge.ai/contracts/llm/handoff.schema.json",
+  "title": "SynForge agent hand-off",
+  "type": "object",
+  "properties": {
+    "fromRole": {
+      "type": "string",
+      "minLength": 1
+    },
+    "toRole": {
+      "type": "string",
+      "minLength": 1
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "commitSha": {
+      "type": "string",
+      "minLength": 1
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reproduce": {
+            "type": "string",
+            "minLength": 1
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "severity",
+          "description",
+          "reproduce",
+          "location"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "requestedAction": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional notes for the next role. Untrusted."
+    }
+  },
+  "required": [
+    "fromRole",
+    "toRole",
+    "round",
+    "commitSha",
+    "findings",
+    "requestedAction"
+  ],
+  "additionalProperties": false
+}

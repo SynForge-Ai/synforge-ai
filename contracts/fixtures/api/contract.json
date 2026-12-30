@@ -1,0 +1,61 @@
+{
+  "contract": {
+    "id": "01940000-0000-7000-8000-000000000050",
+    "taskId": "01940000-0000-7000-8000-000000000040",
+    "version": 2,
+    "status": "approved",
+    "plan": {
+      "summary": "Reject invalid email addresses during registration",
+      "steps": [
+        "Inspect registration validation and existing tests",
+        "Add server-side email validation",
+        "Run relevant tests"
+      ],
+      "estimatedSteps": 3,
+      "participants": [
+        { "employeeId": "01940000-0000-7000-8000-000000000020", "duty": "lead" },
+        { "employeeId": "01940000-0000-7000-8000-000000000021", "duty": "qa" }
+      ]
+    },
+    "exclusions": ["Database schema", "Authentication flow"],
+    "excludedPaths": ["**/db/migration/**", "**/*.sql"],
+    "assumptions": ["Existing registration behavior remains unchanged for valid addresses"],
+    "risks": ["Existing clients may rely on current validation messages"],
+    "criteria": [
+      {
+        "id": "01940000-0000-7000-8000-000000000051",
+        "position": 1,
+        "statement": "Invalid email addresses are rejected with 400",
+        "method": "test"
+      },
+      {
+        "id": "01940000-0000-7000-8000-000000000052",
+        "position": 2,
+        "statement": "Error copy is reviewed by a human",
+        "method": "manual"
+      }
+    ],
+    "estimateLowMicro": 400000,
+    "estimateHighMicro": 900000,
+    "budgetCapMicro": 2000000,
+    "baseCommitSha": "a1b2c3d4e5f6",
+    "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "createdAt": "2026-12-27T09:35:00Z"
+  },
+  "versions": [
+    {
+      "id": "01940000-0000-7000-8000-000000000049",
+      "version": 1,
+      "status": "superseded",
+      "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "createdAt": "2026-12-27T09:32:00Z"
+    },
+    {
+      "id": "01940000-0000-7000-8000-000000000050",
+      "version": 2,
+      "status": "approved",
+      "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "createdAt": "2026-12-27T09:35:00Z"
+    }
+  ]
+}
