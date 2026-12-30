@@ -2107,6 +2107,21 @@ ALTER TABLE run_steps ADD COLUMN node_run_id uuid REFERENCES node_runs;
 
 **Tests:** cycles are rejected, a merge conflict escalates, a gate cannot be skipped, parallel nodes cannot exceed the budget.
 
+#### Individual AI employee interaction `[V1]` `[PROPOSED]`
+
+MVP keeps one shared task thread (`task_messages` with no recipient), sequential role turns, and structured inter-employee `handoffs`. In V1, direct user ↔ employee interaction extends that exact mechanism without introducing a parallel messaging architecture:
+
+- **Schema (`task_messages`):** add nullable `target_employee_id uuid REFERENCES ai_employees` (`NULL` = broadcast to all task participants; non-NULL = direct to that employee only), nullable `reply_to_message_id uuid REFERENCES task_messages`, and index `(task_id, target_employee_id, created_at)`. Enforce on insert that `target_employee_id` is in `task_participants` for that `task_id` and same `workspace_id`.
+- **Contracts (`contracts-v2`):**
+  - `openapi.yaml`: add nullable `targetEmployeeId` and `replyToMessageId` to `CreateTaskMessageRequest` / `TaskMessage`, and optional `?employeeId=` / `?scope=all|shared|direct` filters on `GET /tasks/{id}/messages`.
+  - `internal.yaml` & `common/port/`: add nullable `targetEmployeeId` to `Guidance` (`RunContextReader.Guidance`); `/internal/budget/reserve` returns only `target_employee_id IS NULL OR target_employee_id = request.employeeId`; `TaskMessages.markConsumed(...)` marks only messages delivered to and checkpointed for that employee (preventing one employee from consuming another's direct guidance).
+  - Read-only live reply path (optional `EMPLOYEE_REPLY` job / `POST /runs/{runId}/employees/{employeeId}/respond`) for status/Q&A while another employee works: uses the employee's role + latest verified checkpoint + its own thread only, with no write tools or sandbox mutation, still going through `BudgetService` and immutable `task_runs.execution_mode`.
+  - `activity.schema.json`: add `message.created` (with `employeeId` and `targetEmployeeId`) for live UI updates.
+- **Context separation (inside existing `StateGraph`):** keep four distinct buckets — (1) shared task context (contract, rules, repo state, checks, verified checkpoint), (2) broadcast guidance (`target_employee_id IS NULL`), (3) direct per-employee thread/instructions (`target_employee_id = E` or authored by `E`, **never** injected into other employees' prompts), and (4) structured inter-employee `handoffs`.
+- **Coexistence with collaboration:** user ↔ employee chat stays in `task_messages`; employee ↔ employee collaboration stays in `handoffs` (`handoff.schema.json`) and `task_findings`. If a direct instruction leads an employee (e.g., Bug Hunter) to discover a bug, it sends a normal structured hand-off to the Software Engineer rather than sharing the private user thread. Tool Gateway, contract exclusions, and budget caps remain authoritative.
+
+**Tests:** direct message reaches only the target employee; another employee's prompt excludes it; global consumption cannot drop another employee's unread guidance; cross-tenant/non-participant `targetEmployeeId` is rejected; `EMPLOYEE_REPLY` cannot mutate files or bypass budget/BYOK rules.
+
 ### Open decisions
 
 | # | Question | Needed by |

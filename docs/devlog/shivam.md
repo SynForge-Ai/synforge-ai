@@ -9,6 +9,7 @@
   - Opened/merged PR #32 (`dev` → `main`, merge commit `c9b8043`) and pushed annotated tag **`contracts-v1`** (`0e337fe` → `c9b8043`) to `origin`.
   - Marked Phase 0 **COMPLETE** on the Status Board and ticked completed M0 checklist items in `SYNFORGE-WORKPLAN FINAL.md`.
   - Marked Phase 1 **IN PROGRESS** on the Status Board and Milestone 1 header (`contracts-v1` unlocked).
+  - Audited multi-agent messaging (`task_messages`, `contracts/openapi.yaml`, `contracts/internal.yaml`, `RunContextReader`, `TaskMessages`, `agents/app/main.py`) and recorded **`ADR-COLLAB-01`**: individual AI employee chat is deferred to **V1 (Phase 7 / `contracts-v2`)** — documented under TA §17.1 and Workplan Milestone 7 (`P7-04`, `K7-04`, `A7-04`, `[PROPOSED]`) with zero impact on MVP / `contracts-v1`.
 - **Tests performed:** Verified remote `refs/tags/contracts-v1` and `48657a6` ancestry in `origin/main` (`c9b8043`); local Git fetch/push used `-c http.sslBackend=openssl` (full TLS verification enabled) due to Windows `schannel` `SEC_E_UNTRUSTED_ROOT`.
 - **Issues:** `S0-01` (`.github/CODEOWNERS`, `.github/pull_request_template.md`, GitHub branch protection) and `S0-02` (`infra/scripts/check-ownership.sh` wired into `ci.yml`) still open as follow-up.
 - **Next steps:** Complete `S0-01`/`S0-02`; have Kush, Piyush, and Ayush sync personal branches onto `main`/`dev` and begin Phase 1.

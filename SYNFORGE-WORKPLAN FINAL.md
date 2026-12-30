@@ -806,9 +806,9 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 **Status:** NOT STARTED. Starts only after CP6.
 **Objective:** run independent work at the same time and let users define workflows (§17.1); add the other `[V1]` items, PWA and push.
 **Product outcome:** faster multi-specialist tasks, reusable workflows, phone notifications.
-**Features:** workflow graphs with `agent`, `check`, `condition`, `human_gate`, `join` nodes; up to 3 parallel nodes; builder; PWA; Web Push.
+**Features:** workflow graphs with `agent`, `check`, `condition`, `human_gate`, `join` nodes; up to 3 parallel nodes; builder; PWA; Web Push; `[PROPOSED]` individual AI employee interaction (targeted `task_messages` + isolated per-employee context, §17.1).
 
-**First, freeze `contracts-v2`:** workflow endpoints (Kush), graph events (Piyush), graph JSON (Shivam approves).
+**First, freeze `contracts-v2`:** workflow endpoints (Kush), graph events (Piyush), graph JSON (Shivam approves), plus `[PROPOSED]` `targetEmployeeId`/`replyToMessageId` on `task_messages`/`Guidance` and `message.created` event (§17.1).
 
 #### Piyush
 
@@ -817,6 +817,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | P7-01 | `agents/graphs/`: `Send` fan-out and join, at most 3 parallel nodes, budget and stop on every node | `fake` model, fixture graphs | Parallel nodes cannot exceed the contract cap | 24+12 |
 | P7-02 | One branch and sandbox per writing node; merge in fixed order; one conflict attempt then `needs_input`; all checks re-run on the merged commit | Fake platform ports | Conflict escalates; branch results never count as Proven | 28+14 |
 | P7-03 | `workflow_node` job handler, `node_runs`; orchestrator queues a node when its inputs finish | Fake `JobQueue` | Crash-resume leaves no lost node | 16+8 |
+| P7-04 | `[PROPOSED]` Per-employee targeted guidance filtering & isolated thread context in `agents/graphs/`, plus read-only `EMPLOYEE_REPLY` turn (§17.1) | `fake` model, fake `TaskMessages` | Direct msg reaches only target employee; read-only reply cannot write or exceed budget | TBD |
 
 #### Kush
 
@@ -825,6 +826,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K7-01 | Migration: `workflow_templates`, `node_runs`, `run_steps.node_run_id` | None | Migrates from MVP schema | 4+2 |
 | K7-02 | `GET/POST /workflows`, `GET /runs/{id}/graph`; reject cycles; named predicates; graph covered by `content_hash`; `human_gate` as `workflow_gate` approval | Fixture node rows | A gate cannot be skipped | 30+14 |
 | K7-03 | `/push/subscriptions`, `PushSender`, dead-subscription cleanup | Mock push endpoint | Delivery test passes | 10+5 |
+| K7-04 | `[PROPOSED]` Migration adding nullable `target_employee_id`, `reply_to_message_id` to `task_messages` + index; `?employeeId=`/`?scope=` filters on `/tasks/{id}/messages`; participant & workspace validation; per-recipient consumption (§17.1) | None | Non-participant rejected; existing `NULL` broadcast messages unchanged | TBD |
 
 #### Ayush
 
@@ -833,6 +835,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | A7-01 | `features/workflows`: desktop builder at `/workflows` | MSW | Invalid graph shows the reason | 32+10 |
 | A7-02 | Graph status view, read-only on phone | Graph fixtures | All node states render | 12+4 |
 | A7-03 | Manifest, Workbox shell cache, install prompt, push subscribe | Mock endpoint | No token or code cached; approvals never queued offline | 14+6 |
+| A7-04 | `[PROPOSED]` Per-employee chat selector & filtered thread view in task timeline / Control Room (§17.1) | MSW | User can message a single employee or broadcast without mixing threads | TBD |
 
 **Shivam (leadership):** approve `contracts-v2`; review merge and budget logic.
 **Dependencies and frozen contracts:** `contracts-v2`, C10 additions.
