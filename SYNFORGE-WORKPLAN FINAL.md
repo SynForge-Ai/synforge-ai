@@ -305,8 +305,8 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 | Phase | Status | Gate date | Notes |
 |---|---|---|---|
-| 0 | IN PROGRESS | | K0-01–K0-05, P0-01–P0-04, A0-01–A0-03 merged on `dev` (`38d6604`). Remaining before `contracts-v1`: S0-01/S0-02, PR #25 review, Kush `openapi.yaml` `/llm/*` & `/free-trial/status`, `dev` → `main` PR. |
-| 1 | NOT STARTED | | |
+| 0 | COMPLETE | 2026-12-30 | `contracts-v1` tagged on `main` (`c9b8043`, PR #32 from `dev` `48657a6`). All C1–C10 contracts, `V1`–`V8`, BYOK/Free Trial OpenAPI (PR #29), and generated web types (PR #31) merged. Follow-up: `S0-01`/`S0-02` (`CODEOWNERS`, PR template, `check-ownership.sh`, branch protection). |
+| 1 | IN PROGRESS | | Unlocked by `contracts-v1` (`2026-12-30`). Team may start `P1-01`–`P1-05`, `K1-01`–`K1-05`, `A1-01`–`A1-04`. |
 | 2 | NOT STARTED | | |
 | 3 | NOT STARTED | | |
 | 4 | NOT STARTED | | |
@@ -343,7 +343,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 ### MILESTONE 0 — Phase 0: Project Foundation
 
-**Status:** NOT STARTED
+**Status:** COMPLETE (2026-12-30 — tagged `contracts-v1` on `main` `c9b8043`; `S0-01`/`S0-02` follow-up noted)
 **Objective:** repository, environments, contracts and stand-ins.
 **Product outcome:** no user features. Three people can now build in parallel.
 **Features:** repository layout (§4), local infrastructure (§20.2), CI, frozen contracts.
@@ -391,10 +391,10 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 **Independent deliverables:** each person's table above. **File ownership:** Workplan §0.
 
 **Completion checklist**
-- [ ] Contracts C1–C10 merged and tagged
-- [ ] Open decisions due in M0 recorded in `docs/`
-- [ ] Piyush, Kush, Ayush each demo their slice running alone
-- [ ] CI and ownership check green
+- [x] Contracts C1–C10 merged and tagged (`contracts-v1`, PR #32, `c9b8043`)
+- [x] Open decisions due in M0 recorded in `docs/` (`docs/ADRs.md`)
+- [x] Piyush, Kush, Ayush each demo their slice running alone (verified via devlogs: `server` 154+4, `runner` 7, `agents` 66, `apps/web` 40 + build)
+- [ ] CI and ownership check green *(follow-up: finish `S0-01`/`S0-02` — `CODEOWNERS`, PR template, `check-ownership.sh`, branch protection)*
 
 **Demonstrable result:** three separate runnable skeletons.
 **What can we do now that we could not before?** Start three streams of work that cannot block each other.
@@ -403,7 +403,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 ### MILESTONE 1 — Phase 1: Core Platform
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (started 2026-12-30, unlocked by `contracts-v1`)
 **Objective:** a person can sign in, connect a repository and understand it.
 **Product outcome:** Start Free → sign-in → onboarding → GitHub → project briefing.
 **Features:** three sign-in methods, sessions, CSRF, workspaces, skippable onboarding, GitHub App install and revoke, webhooks, repository picker, sample project, analysis, app shell and navigation.
