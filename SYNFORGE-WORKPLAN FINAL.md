@@ -482,7 +482,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | P2-01 | Six `roles/*.yaml` and versioned `agents/prompts/` | None | All six load and validate | 14+4 |
 | P2-02 | `agents/`: `POST /draft-contract` and `/briefing`; Java `ContractDrafter` in `agentclient/` calls it; D-09 participants, estimate, clarifying questions | `fake` model | Valid draft or clear failure | 18+8 |
 | P2-03 | Real model through LangChain, budget reserve and settle calls, secret redaction | Fake `BudgetService` | Same tests pass on fake and real model | 12+5 |
-| P2-04 | `[PROPOSED]` Common LLM Gateway (`agents/llm/`): provider-neutral adapter interface (`fake`, Anthropic, OpenAI, Gemini), capability checks, normalized error taxonomy (`auth_invalid`, `rate_limited`, `timeout`, etc.), ephemeral resolved config (no key persistence) (§9.9) | `fake` adapter | Same contract tests pass across adapters; no provider coupling in graphs | TBD |
+| P2-04 | `[PROPOSED]` Common LLM Gateway (`agents/llm/`): provider-neutral adapter interface (`fake`, Anthropic, OpenAI, Gemini), capability checks, normalized error taxonomy (`auth_invalid`, `rate_limited`, `timeout`, etc.), `SecretStr` + body-log ban + redacting exception handler, no `LLM_API_KEY` env outside `local`, fixed provider egress allow-list (or call Java `/internal/llm/complete` proxy after `contract-change`) (§9.9, §18.3) | `fake` adapter | Same contract tests pass across adapters; no provider coupling in graphs; zero secret leakage on errors/logs/checkpoints | TBD |
 
 #### Kush
 
@@ -492,7 +492,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K2-02 | `PermissionService`, `security/PolicyEngine`, `rules/policy.yaml` | None | Every §7 rule has a test, incl. `POL_ALLOW_GRANTED`; first `deny` or `request_approval` wins; default deny | 16+9 |
 | K2-03 | `usage/`: `BudgetService` reserve/settle, limits, `/usage` | None | Concurrent reserve cannot exceed limit | 10+5 |
 | K2-04 | `task/`, `contract/`: create, messages, `TaskStateMachine`, generate, edit, `CostEstimator`, hash, approve, reject | Fake `ContractDrafter` | Stale version gives 409; illegal transitions rejected; `contract_pending → draft` allowed | 24+10 |
-| K2-05 | `[PROPOSED]` `V9__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols); `ai.synforge.byok` (envelope encryption, `/llm/*` CRUD/validate, `ExecutionModeSelector` locking `execution_mode`); zero silent fallback to SynForge keys (§6.7, §9.9) | `local` KEK profile | Plaintext key never in API/logs/Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end | TBD |
+| K2-05 | `[PROPOSED]` `V9__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols; nullable `encrypted_key`/`wrapped_dek` for crypto-shred); `ai.synforge.byok` (AES-256-GCM + AAD envelope encryption, fail-closed `local` KEK guard, HMAC `request_hash`, `/llm/*` CRUD/validate + rate limits, per-call `status='active'` check halting revoked runs, never auto-revoke upstream key, `ExecutionModeSelector` locking `execution_mode`, Logback + exact-key redaction, Java LLM proxy if approved); fix `keyHint` regex (`-`/`_`) + `writeOnly: true` in `openapi.yaml` via `contract-change` (§6.7, §9.9, §18.3) | `local` KEK profile | 10-case BYOK security test matrix passes; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end; zero silent fallback | TBD |
 
 #### Ayush
 
@@ -502,7 +502,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | A2-02 | `features/firstday`: stepper, demo-skipped path, `PermissionEditor`, limit input | MSW | Resumes from server step; widening access confirms | 18+6 |
 | A2-03 | `features/tasks`: `TaskList`, `TaskComposer`, question and answer thread | MSW | 10–10,000 character rule enforced | 18+5 |
 | A2-04 | `features/contracts`: `ContractView`, version history, edit, approve, reject | Contract fixtures | 409 reloads latest version | 20+6 |
-| A2-05 | `[PROPOSED]` BYOK provider, model & encrypted API-key settings UI in `features/settings/` (displays `key_hint` only, validate & revoke actions) | MSW | Never shows/stores plaintext key after save; clear BYOK error states | TBD |
+| A2-05 | `[PROPOSED]` BYOK provider, model & encrypted API-key settings UI in `features/settings/` (`type="password"`, `autoComplete="off"`, clear form/state immediately after save, never use web storage/URL/query cache, displays `key_hint` only, validate & disconnect/rotate actions) | MSW | Never shows/stores plaintext key after save; clear BYOK error states | TBD |
 
 #### Shivam
 

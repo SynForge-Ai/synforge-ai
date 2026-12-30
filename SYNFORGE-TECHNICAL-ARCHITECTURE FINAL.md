@@ -950,11 +950,12 @@ CREATE TABLE llm_provider_credentials (
   user_id uuid REFERENCES users,              -- NULL = workspace-shared key
   provider text NOT NULL CHECK (provider IN ('anthropic', 'openai', 'gemini')),
   label text NOT NULL,
-  encrypted_key bytea NOT NULL,               -- AES-GCM ciphertext encrypted by DEK
-  wrapped_dek bytea NOT NULL,                 -- DEK wrapped by KMS / Vault KEK
+  encrypted_key bytea,                        -- AES-256-GCM (96-bit IV + ciphertext + tag), AAD = workspace_id|id|provider|key_version; NULLed on revoke (crypto-shred)
+  wrapped_dek bytea,                          -- DEK wrapped by KMS / Vault KEK; NULLed on revoke (crypto-shred)
   key_version text NOT NULL,
-  key_hint text NOT NULL,                     -- last 4 chars only, e.g. '...9a4F'
+  key_hint text NOT NULL,                     -- last 4 chars only, e.g. '...9a4F' (allow '-', '_')
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'invalid', 'revoked')),
+  CHECK (status = 'revoked' OR (encrypted_key IS NOT NULL AND wrapped_dek IS NOT NULL)),
   last_validated_at timestamptz,
   created_by uuid NOT NULL REFERENCES users,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -2196,7 +2197,7 @@ MVP exposes only Owner.
 | API | DTO validation, body size limits, CSRF, strict CORS, CSP and security headers |
 | Isolation | Workspace filter on every query, cache key, event channel and storage key; cross-tenant tests |
 | Secrets | Secret manager in production; none in code, logs, prompts, checkpoints, or sandbox; rotation runbook |
-| BYOK & Free Trial key isolation `[PROPOSED]` | Envelope encryption (AES-GCM DEK + KMS/Vault KEK) for `llm_provider_credentials`; `key_hint` (last 4 chars) only in API/UI; separate secret refs for SynForge Free Trial keys; strict workspace scoping; Python holds decrypted key in memory only for the active call and never writes it to LangGraph checkpoints or logs; Runner receives zero LLM keys; log redaction filters `sk-*`, `AIza*`, `Bearer *` |
+| BYOK & Free Trial key isolation `[PROPOSED]` | Envelope encryption (AES-256-GCM + random 96-bit IV + AAD binding `workspace_id\|id\|provider\|key_version`, DEK wrapped by KMS/Vault KEK; reject `local` outside `local` profile) for `llm_provider_credentials`; `key_hint` (last 4 chars) + `writeOnly: true` on input; **crypto-shred** (`encrypted_key`/`wrapped_dek` wiped) on disconnect/delete; **never auto-revoke user's upstream provider key** after a task; re-check `status = 'active'` before every LLM call (`BYOK_KEY_REVOKED` halts in-flight runs); **target production architecture routes provider calls through a Java LLM Proxy (`/internal/llm/complete`) so Python `/agents` never sees raw BYOK keys** (interim dev: `SecretStr`, no `LLM_API_KEY` env outside `local`, no body logging, fixed provider egress allow-list); Runner receives zero LLM keys; HMAC `request_hash` for `POST /llm/credentials`; redaction filters `sk-ant-*`, `sk-proj-*`, `sk-*`, `AIza*`, `Bearer *`, `x-api-key`, `[?&]key=`, plus exact active-key scrubbing |
 | GitHub tokens | Not persisted; private key in secret manager |
 | Sandbox | Non-root, read-only base, dropped capabilities, CPU/memory/disk/PID limits, deny-all egress except proxy, destroyed after use |
 | Prompt injection | Untrusted-data framing, tool allow-lists, deterministic policy, no secrets in context |
@@ -2211,6 +2212,7 @@ MVP exposes only Owner.
 | General API | 120 per min per user |
 | Task creation | 20 per hour per workspace |
 | Concurrent runs | 2 per workspace in MVP |
+| BYOK credential create / validate | 5 creates/hr, 10 validates/min per workspace `[PROPOSED]` |
 
 ### 18.4 Budget enforcement
 
