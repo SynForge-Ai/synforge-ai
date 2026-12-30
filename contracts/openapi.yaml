@@ -33,6 +33,8 @@ tags:
     description: Trust Passports, diff review, approvals, pull requests, and merges
   - name: workspace-ops
     description: Notifications, push subscriptions [V1], knowledge, usage, settings, audit logs, and health probes
+  - name: llm
+    description: BYOK provider catalogue, credentials, workspace LLM configuration, and optional Free Trial status
 
 paths:
   # ==========================================================================
@@ -2165,6 +2167,188 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/HealthReadyResponse' }
 
+  # ==========================================================================
+  # BYOK, workspace LLM configuration, and optional Free Trial [PROPOSED]
+  # ==========================================================================
+  /llm/providers:
+    get:
+      tags: [llm]
+      operationId: listLlmProviders
+      summary: List supported LLM providers, models, and capabilities (Member)
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Supported providers and models
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmProvidersResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /llm/credentials:
+    get:
+      tags: [llm]
+      operationId: listLlmCredentials
+      summary: List BYOK credential metadata and key hints only (Owner only)
+      description: Never returns plaintext or encrypted API keys; only `keyHint` (last 4 characters).
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Workspace BYOK credentials (metadata only)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmCredentialListResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [llm]
+      operationId: createLlmCredential
+      summary: Store an envelope-encrypted BYOK API key (Owner only)
+      description: |
+        Stores the provider key encrypted at rest (envelope encryption). Never echoes the key
+        back in responses, logs, checkpoints, or idempotency replay payloads.
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLlmCredentialRequest' }
+      responses:
+        '201':
+          description: Credential stored (metadata only)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmCredential' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /llm/credentials/{id}/validate:
+    post:
+      tags: [llm]
+      operationId: validateLlmCredential
+      summary: Validate a stored BYOK key with a minimal provider call (Owner only)
+      description: Never logs the key or passes it to the Runner. Marks credential `invalid` on provider auth failure.
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidateLlmCredentialResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/UpstreamUnavailable' }
+
+  /llm/credentials/{id}:
+    delete:
+      tags: [llm]
+      operationId: deleteLlmCredential
+      summary: Revoke a BYOK credential and cleanly stop runs using it (Owner only)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmActionRequest' }
+      responses:
+        '204': { description: Credential revoked }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /llm/config:
+    get:
+      tags: [llm]
+      operationId: getLlmConfig
+      summary: Get workspace provider/model and execution mode configuration (Owner only)
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Configured LLM entries keyed by purpose
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmConfigResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [llm]
+      operationId: updateLlmConfig
+      summary: Set workspace provider/model and execution mode preference for a purpose (Owner only)
+      description: |
+        Verifies the referenced `credentialId` (when set) is `active` and belongs to the workspace.
+        A `byok` run never silently falls back to SynForge-funded keys (`NO_SILENT_FALLBACK`).
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceIdHeader'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateLlmConfigRequest' }
+      responses:
+        '200':
+          description: Updated configuration entry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LlmConfigItem' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /free-trial/status:
+    get:
+      tags: [llm]
+      operationId: getFreeTrialStatus
+      summary: Get Free Trial quota and remaining usage (Member; disabled/404 when flag off)
+      description: Only mounted when `SYNFORGE_FREE_TRIAL_ENABLED=true`. Returns `404` or `403 FREE_TRIAL_DISABLED` when disabled.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/WorkspaceIdHeader' }]
+      responses:
+        '200':
+          description: Free Trial allocation and rate-limit status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTrialStatusResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/UpstreamUnavailable' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -2239,25 +2423,25 @@ components:
       description: UNAUTHENTICATED
       content: *errorContent
     Forbidden:
-      description: FORBIDDEN or CSRF_FAILED
+      description: FORBIDDEN, CSRF_FAILED, or FREE_TRIAL_DISABLED
       content: *errorContent
     NotFound:
-      description: NOT_FOUND (also returned for resources in another workspace)
+      description: NOT_FOUND (also returned for resources in another workspace) or FREE_TRIAL_DISABLED when Free Trial is unmounted
       content: *errorContent
     Conflict:
-      description: INVALID_STATE, VERSION_CONFLICT, STALE_APPROVAL, or DUPLICATE
+      description: INVALID_STATE, VERSION_CONFLICT, STALE_APPROVAL, DUPLICATE, or CHECKPOINT_STALE
       content: *errorContent
     UnprocessableEntity:
-      description: CONTRACT_NOT_APPROVED, BUDGET_EXCEEDED, or REPO_NOT_GRANTED
+      description: CONTRACT_NOT_APPROVED, BUDGET_EXCEEDED, REPO_NOT_GRANTED, BYOK_KEY_INVALID, BYOK_KEY_REQUIRED, or FREE_TRIAL_QUOTA_EXCEEDED
       content: *errorContent
     RateLimited:
-      description: RATE_LIMITED
+      description: RATE_LIMITED, BYOK_RATE_LIMITED, or FREE_TRIAL_RATE_LIMITED
       content: *errorContent
     InternalError:
       description: Unexpected server error
       content: *errorContent
     UpstreamUnavailable:
-      description: GITHUB_UNAVAILABLE, LLM_UNAVAILABLE, or RUNNER_UNAVAILABLE
+      description: GITHUB_UNAVAILABLE, LLM_UNAVAILABLE, RUNNER_UNAVAILABLE, BYOK_PROVIDER_UNAVAILABLE, FREE_TRIAL_UNAVAILABLE, or NO_COMPATIBLE_PROVIDER
       content: *errorContent
 
   schemas:
@@ -2384,6 +2568,16 @@ components:
         - LLM_UNAVAILABLE
         - RUNNER_UNAVAILABLE
         - INTERNAL_ERROR
+        - BYOK_KEY_INVALID
+        - BYOK_KEY_REQUIRED
+        - BYOK_RATE_LIMITED
+        - BYOK_PROVIDER_UNAVAILABLE
+        - FREE_TRIAL_DISABLED
+        - FREE_TRIAL_QUOTA_EXCEEDED
+        - FREE_TRIAL_RATE_LIMITED
+        - FREE_TRIAL_UNAVAILABLE
+        - NO_COMPATIBLE_PROVIDER
+        - CHECKPOINT_STALE
 
     ErrorDetail:
       type: object
@@ -3812,4 +4006,149 @@ components:
         ready: { type: boolean }
         checks: { $ref: '#/components/schemas/HealthReadyChecks' }
       required: [status, ready, checks]
+      additionalProperties: false
+
+    # --- BYOK, workspace LLM configuration, and optional Free Trial [PROPOSED] ---
+    ByokProvider:
+      enum: [anthropic, openai, gemini]
+    LlmProvider:
+      enum: [anthropic, openai, gemini, fake]
+    LlmCredentialStatus:
+      enum: [active, invalid, revoked]
+    LlmConfigPurpose:
+      enum: [default, planner, coder, reviewer]
+    LlmModePreference:
+      enum: [byok_only, free_trial]
+    FreeTrialStatus:
+      enum: [eligible, active, exhausted, suspended, expired]
+    LlmModelCapabilities:
+      type: object
+      properties:
+        toolCalling: { type: boolean }
+        structuredOutput: { type: boolean }
+        streaming: { type: boolean }
+      required: [toolCalling, structuredOutput, streaming]
+      additionalProperties: false
+    LlmModelInfo:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/NonEmptyText' }
+        displayName: { $ref: '#/components/schemas/NonEmptyText' }
+        contextWindow: { type: integer, minimum: 1 }
+        capabilities: { $ref: '#/components/schemas/LlmModelCapabilities' }
+        enabled: { type: boolean }
+      required: [id, displayName, contextWindow, capabilities, enabled]
+      additionalProperties: false
+    LlmProviderInfo:
+      type: object
+      properties:
+        provider: { $ref: '#/components/schemas/LlmProvider' }
+        displayName: { $ref: '#/components/schemas/NonEmptyText' }
+        requiresApiKey: { type: boolean }
+        models:
+          type: array
+          items: { $ref: '#/components/schemas/LlmModelInfo' }
+      required: [provider, displayName, requiresApiKey, models]
+      additionalProperties: false
+    LlmProvidersResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LlmProviderInfo' }
+      required: [items]
+      additionalProperties: false
+    LlmCredential:
+      type: object
+      description: Metadata only; plaintext and encrypted key bytes are never returned.
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        workspaceId: { $ref: '#/components/schemas/Id' }
+        userId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: Null means workspace-shared credential.
+        provider: { $ref: '#/components/schemas/ByokProvider' }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        keyHint:
+          type: string
+          pattern: '^\.\.\.[A-Za-z0-9]{4}$'
+          description: Last 4 characters only, e.g. `...9a4F`.
+        status: { $ref: '#/components/schemas/LlmCredentialStatus' }
+        lastValidatedAt:
+          anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
+        createdBy: { $ref: '#/components/schemas/Id' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        revokedAt:
+          anyOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
+      required: [id, workspaceId, userId, provider, label, keyHint, status, lastValidatedAt, createdBy, createdAt, revokedAt]
+      additionalProperties: false
+    LlmCredentialListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LlmCredential' }
+      required: [items]
+      additionalProperties: false
+    CreateLlmCredentialRequest:
+      type: object
+      properties:
+        provider: { $ref: '#/components/schemas/ByokProvider' }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        apiKey:
+          type: string
+          minLength: 1
+          maxLength: 500
+          format: password
+          description: Secret API key; encrypted at rest and never returned or logged.
+      required: [provider, label, apiKey]
+      additionalProperties: false
+    ValidateLlmCredentialResponse:
+      type: object
+      properties:
+        valid: { type: boolean }
+        checkedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [valid, checkedAt]
+      additionalProperties: false
+    LlmConfigItem:
+      type: object
+      properties:
+        purpose: { $ref: '#/components/schemas/LlmConfigPurpose' }
+        credentialId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        provider: { $ref: '#/components/schemas/LlmProvider' }
+        model: { type: string, minLength: 1, maxLength: 150 }
+        modePreference: { $ref: '#/components/schemas/LlmModePreference' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+      required: [purpose, credentialId, provider, model, modePreference, updatedAt]
+      additionalProperties: false
+    LlmConfigResponse:
+      type: object
+      description: Proposed wrapper listing configured workspace LLM entries by purpose.
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LlmConfigItem' }
+      required: [items]
+      additionalProperties: false
+    UpdateLlmConfigRequest:
+      type: object
+      properties:
+        purpose: { $ref: '#/components/schemas/LlmConfigPurpose' }
+        credentialId:
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        provider: { $ref: '#/components/schemas/LlmProvider' }
+        model: { type: string, minLength: 1, maxLength: 150 }
+        modePreference: { $ref: '#/components/schemas/LlmModePreference' }
+      required: [purpose, provider, model, modePreference]
+      additionalProperties: false
+    FreeTrialStatusResponse:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        status: { $ref: '#/components/schemas/FreeTrialStatus' }
+        remainingMicro: { $ref: '#/components/schemas/MicroUsd' }
+        rpmLeft: { type: integer, minimum: 0 }
+        rpdLeft: { type: integer, minimum: 0 }
+      required: [enabled, status, remainingMicro, rpmLeft, rpdLeft]
       additionalProperties: false
