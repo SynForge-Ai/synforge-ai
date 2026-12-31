@@ -1,6 +1,6 @@
 # Runner API: proposal for review
 
-**Status:** proposed, not built. **Needs:** Shivam's approval (questions 1 to 4) and Kush's answer (question 5).
+**Status:** proposed. Create, upload, exec, diff and destroy work inside the runner; the HTTP endpoints below are not built. **Needs:** Shivam's approval (questions 1 to 4) and Kush's answer (question 5).
 
 The workplan names five actions for `RunnerClient` (P1-02): create, upload, exec, diff and destroy. No contract C1 to C10 gives their paths or fields. `RunnerClient` is the only caller, so this does not affect the web app or the platform packages.
 
@@ -31,13 +31,16 @@ Exec result:
 - A command that fails or times out still returns `200`. `exitCode` is `null` when the command did not finish by itself.
 - `sandboxLost: true` means the runner had to destroy the sandbox, so its files are gone.
 - `timeoutSeconds` is 1 to 600, the same range as `run_command` in `contracts/internal.yaml`.
+- Upload works once per sandbox. If it fails, the sandbox is destroyed.
+- The diff is a git patch of the exact bytes, with binary files and without renames. New files that `.gitignore` names are left out. An empty body means no changes.
 - Output is untrusted and **not redacted**. Java must redact it before storing or showing it.
 
 | Error | When |
 |---|---|
-| `400` | Invalid request |
+| `400` | Invalid request, or the archive is damaged or does not fit |
 | `404` | Unknown sandbox |
-| `409` | The sandbox is already running a command |
+| `409` | The sandbox is already running a command, already has its files, or has none to compare |
+| `422` | There is no usable patch: it is over the limit, or the workspace holds another git repository. It is never cut |
 | `503` | Docker is unavailable, or the command could not be started. A check must then be `not_run`, not failed |
 
 ## Proposed limits
@@ -51,6 +54,8 @@ The Reference requires these limits but gives no numbers. They are set in `appli
 | Processes | 512 |
 | Disk: workspace, home, `/tmp` | 1 GB, 1 GB, 256 MB |
 | Output kept per command (start and end) | 256 KB |
+| Largest diff | 10 MB |
+| Longest upload or diff | 2 minutes |
 | Longest command | 10 minutes |
 | Longest sandbox lifetime | 2 hours |
 

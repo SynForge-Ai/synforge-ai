@@ -227,6 +227,7 @@ class ExecServiceIT {
         var disk = DataSize.ofMegabytes(32);
         return new ExecService(new SandboxRuntime("runc", environment), new SandboxLimits(1,
                 DataSize.ofMegabytes(512), 64, disk, disk, disk, DataSize.ofBytes(10_000),
+                DataSize.ofKilobytes(100),
                 Duration.ofMinutes(1), lifetime));
     }
 

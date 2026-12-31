@@ -1,3 +1,13 @@
+## 2026-12-31
+- **Phase / task:** Phase 1 / P1-01 runner: upload and diff
+- **Status:** IN PROGRESS (the HTTP endpoints wait for Shivam's approval of `runner/API-PROPOSAL.md`)
+- **Files changed:** `runner/API-PROPOSAL.md`; `runner/src/main/java/ai/synforge/runner/{ExecService,DiffException,SandboxLimits}.java`; `runner/src/main/resources/application.yml`; `runner/src/test/java/ai/synforge/runner/{SandboxFilesIT,ExecServiceIT,SandboxLimitsTest}.java`; `docs/devlog/piyush.md`
+- **Work completed:** The runner can unpack a project archive in a sandbox and return all changes since then as a git patch. The archive is unpacked inside the sandbox, so a hostile one cannot reach the runner. The patch keeps exact bytes, including binary files and line endings. It is never cut: a patch over 10 MB is refused.
+- **Tests performed:** Unit tests, `ExecServiceIT` and `SandboxFilesIT` in `runner/`, run as separate Maven goals: 39 run, 0 failures (14 unit tests, 25 with real containers on Docker 29.2.1 and `runc`). Covers damaged, oversized and path-escaping archives, and applying a patch to fresh files gives identical files. Only the Node.js image was tested with upload and diff.
+- **Issues:** Still open from 2026-12-30: approval of the runner API, and the registry proxy (Kush). New values to approve: 10 MB per diff, 2 minutes per upload or diff, error `422`. New files that `.gitignore` names are not in the patch.
+- **Next steps:** After approval: `SandboxController`, then P1-02 `RunnerClient`.
+- **Hours spent / remaining estimate:** <fill in>
+
 ## 2026-12-30
 - **Phase / task:** Phase 1 / P1-05 Java and Python connection
 - **Status:** IN REVIEW (security change and one port gap need Shivam, see Issues)

@@ -1,7 +1,10 @@
 package ai.synforge.runner;
 
 import jakarta.annotation.PreDestroy;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -11,7 +14,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -42,10 +47,26 @@ class ExecService {
             Integer exitCode, boolean timedOut, boolean sandboxLost, OutputLimiter.Output output, long durationMs) {
     }
 
+    /** {@code baseTree} is the git tree of the uploaded files, null before the upload. Guarded by {@code lock}. */
+    private static final class Sandbox {
+        private final ReentrantLock lock = new ReentrantLock();
+        private String baseTree;
+    }
+
+    /** @param exitCode null if the script did not finish by itself, or the sandbox was lost */
+    private record Finished(Integer exitCode, boolean timedOut, boolean sandboxLost, long durationMs) {
+    }
+
+    private interface OutputReader {
+        void read(InputStream in) throws IOException;
+    }
+
     private static final Logger log = LoggerFactory.getLogger(ExecService.class);
     private static final String USER = "10001:10001";
     private static final Duration DOCKER_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration TRANSFER_TIMEOUT = Duration.ofMinutes(2);
+    private static final int EMBEDDED_REPOSITORY = 3;
 
     // The scripts contain no double quotes, because Java does not escape them for Windows programs.
 
@@ -57,13 +78,40 @@ class ExecService {
     private static final String RUN_COMMAND =
             "c=$(cat); IFS=; set -f; echo started; exec bash -c $c </dev/null 2>&1";
 
+    /**
+     * The baseline is kept outside {@code /workspace}, so the project does not see it. Commands in the sandbox can
+     * still damage it. That can only make the diff fail or give a patch that does not apply: what is committed is
+     * always the patch itself.
+     */
+    private static final String GIT = "export GIT_DIR=/home/sandbox/.synforge-base GIT_WORK_TREE=/workspace "
+            + "GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1; ";
+
+    /** Unpacks inside the sandbox, so a hostile archive cannot reach the runner. Prints the baseline tree last. */
+    private static final String UPLOAD = "echo started; set -e; " + GIT
+            + "tar -xzf - -C /workspace; git init -q; "
+            // Compare exact bytes, whatever the .gitattributes of the project say.
+            + "echo '* -text !eol !filter !ident !working-tree-encoding !diff' > $GIT_DIR/info/attributes; "
+            // Forced, because a project can track files that its .gitignore names.
+            + "git add -A -f; git write-tree";
+
+    /** Uses an index of its own, so a diff changes nothing. New files that .gitignore names are left out. */
+    private static final String DIFF = "echo started; IFS=; set -f; " + GIT
+            + "export GIT_INDEX_FILE=$GIT_DIR/diff-index; "
+            + "e=$({ rm -f $GIT_INDEX_FILE $GIT_INDEX_FILE.lock && git read-tree $1 && git add -A; } 2>&1) "
+            + "|| { echo $e; exit 1; }; "
+            // Git would record such a folder as a bare commit ID, and its files would be lost.
+            + "git ls-files -s | grep -q ^160000 && exit " + EMBEDDED_REPOSITORY + "; "
+            // Without renames, so that both paths are visible to path rules.
+            + "exec git diff-index --cached -p --binary --full-index --no-renames --no-color --no-ext-diff "
+            + "--no-textconv --src-prefix=a/ --dst-prefix=b/ $1 2>/dev/null";
+
     /** Kills everything except process 1 and itself, and succeeds only when nothing else is left. */
     private static final String KILL_ALL = "for ((i = 0; i < 50; i++)); do kill -9 -1 2>/dev/null; "
             + "p=(/proc/[0-9]*); ((${#p[@]} <= 2)) && exit 0; sleep 0.05; done; exit 1";
 
     private final SandboxRuntime runtime;
     private final SandboxLimits limits;
-    private final Map<UUID, ReentrantLock> sandboxes = new ConcurrentHashMap<>();
+    private final Map<UUID, Sandbox> sandboxes = new ConcurrentHashMap<>();
 
     ExecService(SandboxRuntime runtime, SandboxLimits limits) {
         this.runtime = runtime;
@@ -79,7 +127,7 @@ class ExecService {
             removeQuietly(id);
             throw e;
         }
-        sandboxes.put(id, new ReentrantLock());
+        sandboxes.put(id, new Sandbox());
         return id;
     }
 
@@ -116,30 +164,112 @@ class ExecService {
         if (timeout.isNegative() || timeout.isZero() || timeout.compareTo(limits.maxTimeout()) > 0) {
             throw new IllegalArgumentException("timeout must be above 0 and at most " + limits.maxTimeout());
         }
-        ReentrantLock lock = sandboxes.get(id);
-        if (lock == null) {
+        return locked(id, sandbox -> {
+            var limiter = new OutputLimiter((int) limits.maxOutput().toBytes());
+            var input = new ByteArrayInputStream(command.getBytes(StandardCharsets.UTF_8));
+            Finished end = run(id, List.of(RUN_COMMAND), input, limiter::readAll, timeout);
+            return new ExecResult(
+                    end.exitCode(), end.timedOut(), end.sandboxLost(), limiter.output(), end.durationMs());
+        });
+    }
+
+    /**
+     * Unpacks a gzipped tar into {@code /workspace} and remembers it as the baseline for {@link #diff}. Works once
+     * per sandbox. If it fails, the sandbox is destroyed, because its files may be incomplete.
+     *
+     * @throws IllegalArgumentException if the archive is damaged or does not fit
+     */
+    void upload(UUID id, InputStream archive) {
+        locked(id, sandbox -> {
+            if (sandbox.baseTree != null) {
+                throw new IllegalStateException("Sandbox " + id + " already has its files");
+            }
+            try {
+                var limiter = new OutputLimiter(4096);
+                Finished end = run(id, List.of(UPLOAD), archive, limiter::readAll, TRANSFER_TIMEOUT);
+                if (end.exitCode() == null) {
+                    throw new SandboxException("The upload to sandbox " + id + " did not finish");
+                }
+                String output = limiter.output().text().strip();
+                if (end.exitCode() != 0) {
+                    throw new IllegalArgumentException("The archive could not be unpacked: " + output);
+                }
+                String tree = output.substring(output.lastIndexOf('\n') + 1);
+                if (!tree.matches("[0-9a-f]{40}")) {
+                    throw new SandboxException("The upload to sandbox " + id + " gave no baseline");
+                }
+                sandbox.baseTree = tree;
+                return null;
+            } catch (RuntimeException e) {
+                destroy(id);
+                throw e;
+            }
+        });
+    }
+
+    /**
+     * All changes since the upload as a git patch, empty if there are none. As bytes, because files can have any
+     * encoding. The content is untrusted.
+     *
+     * @throws DiffException if there is no usable patch; it is never cut, because a part of it would be wrong code
+     */
+    byte[] diff(UUID id) {
+        return locked(id, sandbox -> {
+            if (sandbox.baseTree == null) {
+                throw new IllegalStateException("Sandbox " + id + " has no uploaded files");
+            }
+            int max = (int) limits.maxDiff().toBytes();
+            var patch = new AtomicReference<byte[]>();
+            Finished end = run(id, List.of(DIFF, "bash", sandbox.baseTree), InputStream.nullInputStream(), in -> {
+                byte[] start = in.readNBytes(max + 1);
+                in.transferTo(OutputStream.nullOutputStream());
+                patch.set(start);
+            }, TRANSFER_TIMEOUT);
+            byte[] bytes = patch.get();
+            if (end.exitCode() == null || bytes == null) {
+                throw new SandboxException("The diff of sandbox " + id + " did not finish");
+            }
+            if (end.exitCode() == EMBEDDED_REPOSITORY) {
+                throw new DiffException("A folder in the workspace is a git repository of its own");
+            }
+            if (end.exitCode() != 0) {
+                String reason = new String(bytes, 0, Math.min(bytes.length, 1000), StandardCharsets.UTF_8);
+                throw new DiffException("Git could not compare the files: " + reason.strip());
+            }
+            if (bytes.length > max) {
+                throw new DiffException("The changes are larger than " + limits.maxDiff());
+            }
+            return bytes;
+        });
+    }
+
+    private <T> T locked(UUID id, Function<Sandbox, T> action) {
+        Sandbox sandbox = sandboxes.get(id);
+        if (sandbox == null) {
             throw new SandboxException("Unknown sandbox " + id);
         }
-        if (!lock.tryLock()) {
+        if (!sandbox.lock.tryLock()) {
             // Killing the processes of one command would also kill those of the other.
             throw new IllegalStateException("Sandbox " + id + " is already running a command");
         }
         try {
-            return run(id, command, timeout);
+            return action.apply(sandbox);
         } finally {
-            lock.unlock();
+            sandbox.lock.unlock();
         }
     }
 
-    private ExecResult run(UUID id, String command, Duration timeout) {
+    /** @param script a bash script that first prints {@link #STARTED}, and its arguments */
+    private Finished run(UUID id, List<String> script, InputStream input, OutputReader output, Duration timeout) {
         long start = System.nanoTime();
-        Process process = start(List.of("exec", "--interactive", container(id), "bash", "-c", RUN_COMMAND));
-        var limiter = new OutputLimiter((int) limits.maxOutput().toBytes());
+        var arguments = new ArrayList<>(List.of("exec", "--interactive", container(id), "bash", "-c"));
+        arguments.addAll(script);
+        Process process = start(arguments);
         var marker = new byte[STARTED.length()];
         Thread reader = Thread.ofVirtual().start(() -> {
             try (var in = process.getInputStream()) {
                 in.readNBytes(marker, 0, marker.length);
-                limiter.readAll(in);
+                output.read(in);
             } catch (IOException e) {
                 log.debug("Output of sandbox {} ended early", id, e);
             }
@@ -147,9 +277,9 @@ class ExecService {
         // Written by its own thread, so a sandbox that does not read cannot block the timeout.
         Thread.ofVirtual().start(() -> {
             try (var out = process.getOutputStream()) {
-                out.write(command.getBytes(StandardCharsets.UTF_8));
+                input.transferTo(out);
             } catch (IOException e) {
-                log.debug("Sandbox {} did not read its command", id, e);
+                log.debug("Sandbox {} did not read its input", id, e);
             }
         });
 
@@ -170,7 +300,7 @@ class ExecService {
             }
             // If the sandbox was lost, the exit code may come from Docker and not from the command.
             Integer exitCode = finished && clean ? process.exitValue() : null;
-            return new ExecResult(exitCode, !finished, !clean, limiter.output(), durationMs);
+            return new Finished(exitCode, !finished, !clean, durationMs);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             destroy(id);

@@ -14,11 +14,12 @@ class SandboxLimitsTest {
     /** Docker reads 0 as "no limit". */
     @Test
     void refusesMissingOrZeroLimits() {
-        refuses(() -> new SandboxLimits(0, SIZE, 1, SIZE, SIZE, SIZE, SIZE, TIME, TIME));
-        refuses(() -> new SandboxLimits(1, null, 1, SIZE, SIZE, SIZE, SIZE, TIME, TIME));
-        refuses(() -> new SandboxLimits(1, SIZE, 0, SIZE, SIZE, SIZE, SIZE, TIME, TIME));
-        refuses(() -> new SandboxLimits(1, SIZE, 1, DataSize.ofBytes(0), SIZE, SIZE, SIZE, TIME, TIME));
-        refuses(() -> new SandboxLimits(1, SIZE, 1, SIZE, SIZE, SIZE, SIZE, TIME, Duration.ZERO));
+        refuses(() -> new SandboxLimits(0, SIZE, 1, SIZE, SIZE, SIZE, SIZE, SIZE, TIME, TIME));
+        refuses(() -> new SandboxLimits(1, null, 1, SIZE, SIZE, SIZE, SIZE, SIZE, TIME, TIME));
+        refuses(() -> new SandboxLimits(1, SIZE, 0, SIZE, SIZE, SIZE, SIZE, SIZE, TIME, TIME));
+        refuses(() -> new SandboxLimits(1, SIZE, 1, DataSize.ofBytes(0), SIZE, SIZE, SIZE, SIZE, TIME, TIME));
+        refuses(() -> new SandboxLimits(1, SIZE, 1, SIZE, SIZE, SIZE, SIZE, null, TIME, TIME));
+        refuses(() -> new SandboxLimits(1, SIZE, 1, SIZE, SIZE, SIZE, SIZE, SIZE, TIME, Duration.ZERO));
     }
 
     private static void refuses(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
