@@ -1,0 +1,113 @@
+# SynForge AI — Code Owners (per SYNFORGE-WORKPLAN FINAL.md §0)
+# Rule: In GitHub CODEOWNERS, the LAST matching line wins.
+# General paths go first; specific overrides go below them.
+#
+# Handles sourced from repo git history & PR notes — verify before merging:
+#   Shivam: @shivamkansal10
+#   Piyush: @PiyushKumar74110
+#   Kush:   @kush-154
+#   Ayush:  @Ayushagrawal-cse
+
+# Default fallback — Tech Lead reviews unowned/root files
+* @shivamkansal10
+
+# --- Ayush: Web client, E2E journeys, sample repos ---
+/apps/web/ @Ayushagrawal-cse
+/e2e/ @Ayushagrawal-cse
+/e2e/ai-eval/ @PiyushKumar74110
+
+# --- Kush: Server platform, build, infra, CI, schema ---
+/server/pom.xml @kush-154
+/server/src/main/java/ai/synforge/SynForgeApplication.java @kush-154
+/server/src/main/java/ai/synforge/common/ @kush-154
+/server/src/test/java/ai/synforge/common/ @kush-154
+/server/src/main/java/ai/synforge/security/ @kush-154
+/server/src/test/java/ai/synforge/security/ @kush-154
+/server/src/main/java/ai/synforge/identity/ @kush-154
+/server/src/test/java/ai/synforge/identity/ @kush-154
+/server/src/main/java/ai/synforge/github/ @kush-154
+/server/src/test/java/ai/synforge/github/ @kush-154
+/server/src/main/java/ai/synforge/project/ @kush-154
+/server/src/test/java/ai/synforge/project/ @kush-154
+/server/src/main/java/ai/synforge/employee/ @kush-154
+/server/src/test/java/ai/synforge/employee/ @kush-154
+/server/src/main/java/ai/synforge/task/ @kush-154
+/server/src/test/java/ai/synforge/task/ @kush-154
+/server/src/main/java/ai/synforge/contract/ @kush-154
+/server/src/test/java/ai/synforge/contract/ @kush-154
+/server/src/main/java/ai/synforge/review/ @kush-154
+/server/src/test/java/ai/synforge/review/ @kush-154
+/server/src/main/java/ai/synforge/controlroom/ @kush-154
+/server/src/test/java/ai/synforge/controlroom/ @kush-154
+/server/src/main/java/ai/synforge/notification/ @kush-154
+/server/src/test/java/ai/synforge/notification/ @kush-154
+/server/src/main/java/ai/synforge/usage/ @kush-154
+/server/src/test/java/ai/synforge/usage/ @kush-154
+/server/src/main/java/ai/synforge/events/ @kush-154
+/server/src/test/java/ai/synforge/events/ @kush-154
+/server/src/main/java/ai/synforge/jobs/ @kush-154
+/server/src/test/java/ai/synforge/jobs/ @kush-154
+/server/src/main/java/ai/synforge/audit/ @kush-154
+/server/src/test/java/ai/synforge/audit/ @kush-154
+/server/src/main/java/ai/synforge/byok/ @kush-154
+/server/src/test/java/ai/synforge/byok/ @kush-154
+/server/src/main/java/ai/synforge/freetrial/ @kush-154
+/server/src/test/java/ai/synforge/freetrial/ @kush-154
+/server/src/main/resources/rules/policy.yaml @kush-154
+/server/src/main/resources/application.yml @kush-154
+/server/src/main/resources/db/migration/ @kush-154 @shivamkansal10
+/infra/ @kush-154
+/.env.example @kush-154
+/.gitignore @kush-154
+/.github/workflows/ci.yml @kush-154
+/.github/workflows/deploy.yml @kush-154
+
+# --- Piyush: Execution, runner, agents, roles, AI eval ---
+/server/src/main/java/ai/synforge/orchestration/ @PiyushKumar74110
+/server/src/test/java/ai/synforge/orchestration/ @PiyushKumar74110
+/server/src/main/java/ai/synforge/agentclient/ @PiyushKumar74110
+/server/src/test/java/ai/synforge/agentclient/ @PiyushKumar74110
+/server/src/main/java/ai/synforge/tools/ @PiyushKumar74110
+/server/src/test/java/ai/synforge/tools/ @PiyushKumar74110
+/server/src/main/java/ai/synforge/sandbox/ @PiyushKumar74110
+/server/src/test/java/ai/synforge/sandbox/ @PiyushKumar74110
+/server/src/main/java/ai/synforge/evidence/ @PiyushKumar74110
+/server/src/test/java/ai/synforge/evidence/ @PiyushKumar74110
+/server/src/main/resources/roles/ @PiyushKumar74110
+/server/src/main/resources/rules/evidence.yaml @PiyushKumar74110
+/server/src/main/resources/application-execution.yml @PiyushKumar74110
+/runner/ @PiyushKumar74110
+/agents/ @PiyushKumar74110
+/.github/workflows/ai-eval.yml @PiyushKumar74110
+
+# --- Frozen contracts & port overrides (always need Shivam) ---
+/server/src/main/java/ai/synforge/common/port/ @shivamkansal10
+/server/src/test/java/ai/synforge/common/port/ @shivamkansal10
+/server/src/main/java/ai/synforge/common/port/fake/platform/ @PiyushKumar74110
+/server/src/test/java/ai/synforge/common/port/fake/platform/ @PiyushKumar74110
+/server/src/main/java/ai/synforge/common/port/fake/execution/ @kush-154
+/server/src/test/java/ai/synforge/common/port/fake/execution/ @kush-154
+/contracts/ @shivamkansal10
+/contracts/openapi.yaml @kush-154 @shivamkansal10
+/contracts/fixtures/api/ @kush-154 @shivamkansal10
+/contracts/internal.yaml @PiyushKumar74110 @shivamkansal10
+/contracts/events/ @PiyushKumar74110 @shivamkansal10
+/contracts/llm/ @PiyushKumar74110 @shivamkansal10
+/contracts/fixtures/runs/ @PiyushKumar74110 @shivamkansal10
+/contracts/fixtures/passports/ @PiyushKumar74110 @shivamkansal10
+
+# --- Shivam: Process, architecture, ownership rules ---
+/AGENTS.md @shivamkansal10
+/DEVLOG.md @shivamkansal10
+/SYNFORGE-WORKPLAN\ FINAL.md @shivamkansal10
+/SYNFORGE-TECHNICAL-ARCHITECTURE\ FINAL.md @shivamkansal10
+/.github/CODEOWNERS @shivamkansal10
+/.github/pull_request_template.md @shivamkansal10
+/infra/scripts/check-ownership.sh @shivamkansal10
+/docs/ @shivamkansal10
+
+# --- Per-person devlogs (each owner maintains their own file) ---
+/docs/devlog/shivam.md @shivamkansal10
+/docs/devlog/piyush.md @PiyushKumar74110
+/docs/devlog/kush.md @kush-154
+/docs/devlog/ayush.md @Ayushagrawal-cse
