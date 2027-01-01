@@ -1,3 +1,17 @@
+## 2027-01-01
+- **Phase / task:** Phase 1 / P1-01 runner API; P1-05 review follow-up; contract changes from the PR 37 review
+- **Status:** IN REVIEW (needs Shivam; label `contract-change`)
+- **Files changed:** `contracts/runner.yaml`; `runner/{pom.xml,API-PROPOSAL.md}`; `runner/src/**`; `common/port/BudgetService.java`, its fake and contract test; `server/.../agentclient/{AgentTokens,InternalSecurityConfig,InternalService,InternalController}.java` and two tests; `docs/devlog/piyush.md`
+- **Work completed:** The runner API is built and checked against the new `contracts/runner.yaml`. Archives over 256 MB are refused, at most 4 sandboxes run at once on a machine, and outside `local` and `ci` the runner starts only on a loopback address. `BudgetService.settle` and `release` take the scope: a reservation of another run or workspace gives `NOT_FOUND`. Secrets padded with spaces are refused.
+- **Tests performed:** `cd server && ./mvnw test`: 218 run, 0 failures. Runner, as separate Maven goals: 22 unit tests and 30 with real containers, 0 failures. Packaged runner over HTTP: upload, command, diff and destroy work on the Java and Python images too; a fifth sandbox gets 503; `0.0.0.0` without profile `local` stops startup.
+- **Issues:**
+  1. **Shivam:** approve `contracts/runner.yaml`, the 256 MB archive limit, the limit of 4 sandboxes (4 GB each, so 16 GB) and the error body `{message}`.
+  2. **Shivam:** the budget scope compares workspace and run, not the employee, because a settle request names none. Drafts of one workspace have no run, so they are not separated from each other. The port table in Workplan section 0 needs the new signatures.
+  3. **Kush:** `BudgetService` must pass the extended contract test (K2-03). Still open: the registry proxy, and the two `AGENT_*` secrets in `.env.example` and compose.
+  4. Not done: `ContractDrafter.DraftRequest` and `/internal/llm/complete`. They belong in one contract change before P2-02.
+- **Next steps:** P1-02 `RunnerClient`.
+- **Hours spent / remaining estimate:** <fill in>
+
 ## 2026-12-31
 - **Phase / task:** Phase 1 / P1-01 runner: upload and diff
 - **Status:** IN PROGRESS (the HTTP endpoints wait for Shivam's approval of `runner/API-PROPOSAL.md`)

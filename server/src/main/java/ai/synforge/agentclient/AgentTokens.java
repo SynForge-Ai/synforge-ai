@@ -161,7 +161,7 @@ public class AgentTokens {
         if (local) {
             return value.isBlank() ? LOCAL_SECRET : value;
         }
-        if (value.length() < MIN_SECRET_LENGTH) {
+        if (value.strip().length() < MIN_SECRET_LENGTH) {
             throw new IllegalStateException(name + " must have at least " + MIN_SECRET_LENGTH + " characters");
         }
         return value;

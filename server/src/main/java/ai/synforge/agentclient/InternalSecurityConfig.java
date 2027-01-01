@@ -75,7 +75,7 @@ class InternalSecurityConfig {
                 throws ServletException, IOException {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
             if (header != null && header.regionMatches(true, 0, SCHEME, 0, SCHEME.length())) {
-                tokens.verify(header.substring(SCHEME.length())).ifPresent(token -> {
+                tokens.verify(header.substring(SCHEME.length()).strip()).ifPresent(token -> {
                     var context = SecurityContextHolder.createEmptyContext();
                     context.setAuthentication(
                             UsernamePasswordAuthenticationToken.authenticated(token, null, List.of()));
