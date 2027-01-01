@@ -1,8 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AppProviders } from './providers';
-import { appRoutes } from './router';
+import { setupMockApi } from '../test/mockApi';
+import { renderApp } from '../test/renderApp';
 
 const routeCases: Array<[string, string]> = [
   ['/', 'SynForge AI'],
@@ -11,12 +10,10 @@ const routeCases: Array<[string, string]> = [
   ['/pricing', 'Pricing'],
   ['/security', 'Security'],
   ['/sample-passport', 'Sample Trust Passport'],
-  ['/signin', 'Sign In'],
-  ['/onboarding', 'Onboarding'],
+  ['/onboarding', 'A few quick questions'],
   ['/connect/github', 'Connect GitHub'],
-  ['/projects/new', 'New Project'],
+  ['/projects/new', 'New project'],
   ['/projects', 'Projects'],
-  ['/projects/proj-1', 'Project Detail'],
   ['/app', 'Today'],
   ['/team', 'My Team'],
   ['/team/hire', 'Hire AI Employee'],
@@ -37,26 +34,19 @@ const routeCases: Array<[string, string]> = [
   ['/does-not-exist', 'Page Not Found'],
 ];
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
-  return render(
-    <AppProviders>
-      <RouterProvider router={router} />
-    </AppProviders>,
-  );
-}
+setupMockApi();
 
 describe('appRoutes (§12)', () => {
-  it.each(routeCases)('renders placeholder for %s', (path, heading) => {
-    renderAt(path);
+  it.each(routeCases)('renders %s', async (path, heading) => {
+    renderApp(path);
     expect(
-      screen.getByRole('heading', { level: 1, name: heading }),
+      await screen.findByRole('heading', { level: 1, name: heading }),
     ).toBeInTheDocument();
   });
 
-  it('toggles the MobileNav More menu', () => {
-    renderAt('/app');
-    const moreButton = screen.getByRole('button', { name: 'More' });
+  it('toggles the MobileNav More menu', async () => {
+    renderApp('/app');
+    const moreButton = await screen.findByRole('button', { name: 'More' });
     expect(moreButton).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(moreButton);

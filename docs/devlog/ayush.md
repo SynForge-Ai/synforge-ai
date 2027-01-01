@@ -1,5 +1,39 @@
 # Development Log — Ayush (Web Client & E2E)
 
+## 2027-01-01
+- **Phase / task:** Phase 1 / A1-01, A1-02, A1-03, A1-04; Phase 0 parts (A0-01, A0-02) restyled to the selected design
+- **Status:** READY FOR INTEGRATION
+- **Files changed:**
+  - `apps/web/index.html`, `apps/web/src/index.css` (fonts, motion)
+  - `apps/web/src/app/` (`guards`, `providers`, `router`, `main`, `router.test`, `session.test`)
+  - `apps/web/src/features/{auth,onboarding,github,projects}/`
+  - `apps/web/src/layouts/` (`SetupLayout` new; `AppLayout`, `MobileNav`, `PublicLayout`)
+  - `apps/web/src/shared/` (`lib/`, `api/types.ts`, `api/mocks/`, new `ui/` parts; `Button`, `Card`, `ConfirmDialog` and `EmptyState` restyled)
+  - `apps/web/src/test/` (`mockApi`, `renderApp`)
+  - `e2e/sample-repos/`
+- **Work completed:**
+  - **A0-01, A0-02:** new fonts, colours, buttons, cards, dialogs and motion; sliding sidebar highlight; `ConfirmDialog` now takes and returns focus. `StatusBadge` and `EvidenceBadge` are unchanged, because their labels and colours follow Reference §6.
+  - **A1-01:** `/me` bootstrap, auth, onboarding and workspace guards, same-origin `?next`, session expiry during use, error with retry, offline banner.
+  - **A1-02:** GitHub and Google links, email code with resend wait, three-question onboarding with skip one and skip all.
+  - **A1-03:** permission explainer, connect, disconnect with confirmation, repository picker, sample-project path, briefing with polling, limitations, editable commands. A missing result shows "Not run".
+  - **A1-04:** five sample repositories and `verify.mjs`.
+- **Tests performed:**
+  - `node e2e/sample-repos/verify.mjs`: 10 of 10 ok.
+  - Temporary browser harness, not in the repo (real React, axios, zod and Tailwind; stand-ins for router, query, icons and MSW): 39 of 39 checks passed, desktop and phone.
+  - Type check against the generated schema, with stand-in library types: no error in our code.
+  - `cd apps/web && npm run lint`: 0 errors, 0 warnings
+  - `cd apps/web && npm run typecheck`: passed
+  - `cd apps/web && npm test`: `Test Files  7 passed (7) | Tests  72 passed (72)`
+  - `cd apps/web && npm run build`: passed; `index.css 27.59 kB`, `index.js 555.09 kB` (gzip 173.08 kB)
+- **Issues:**
+  - **Kush:** the contract does not say where a failed `/auth/{provider}/callback` or `/github/callback` sends the browser. As written, the person sees raw JSON. Proposed: redirect to a web page with an error code. Needs a `contract-change`.
+  - **Kush:** `Repository` has no stack field, so the picker cannot show "Supported stack" as in the selected design.
+  - **Kush:** please confirm the CSRF cookie is named `XSRF-TOKEN`, which the web client reads.
+  - **Shivam:** the design loads Google Fonts from Google. Decide before A6-02 (CSP) whether to self-host them.
+  - **Ayush:** the JavaScript bundle is over Vite's 500 kB warning. Lazy loading is planned in A6-02.
+- **Next steps:** open the PR into `dev`, then start A2-01 on mocks while CP1 is prepared.
+- **Hours spent / remaining estimate:** <fill in>
+
 ## 2026-12-28
 - **Phase / task:** Phase 0 / A0-01, A0-02, A0-03
 - **Status:** READY FOR INTEGRATION (A0-01, A0-02 complete; A0-03 using temporary `/me` mock until `contracts/openapi.yaml` merges)

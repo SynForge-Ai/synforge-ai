@@ -1,0 +1,11 @@
+{
+  "name": "seeded-bug",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node --check src/registration.js",
+    "test": "node --test"
+  }
+}

@@ -8,6 +8,8 @@ import { createAppRouter } from './router';
 async function enableMocks() {
   if (import.meta.env.VITE_USE_MOCKS !== 'true') return;
   const { worker } = await import('../shared/api/mocks/browser');
+  const { startMockSession } = await import('../shared/api/mocks/db');
+  startMockSession();
   await worker.start({ onUnhandledRequest: 'bypass' });
 }
 
