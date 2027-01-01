@@ -1,4 +1,14 @@
 ## 2027-01-01
+- **Phase / task:** Phase 1 / P1-02 `RunnerClient`
+- **Status:** READY FOR INTEGRATION (depends on `contracts/runner.yaml`, PR 38)
+- **Files changed:** `server/src/main/java/ai/synforge/sandbox/{RunnerClient,RunnerException}.java`; `server/src/test/java/ai/synforge/sandbox/{RunnerClientTest,RunnerClientIT}.java`; `docs/devlog/piyush.md`
+- **Work completed:** The server can create a sandbox, upload a project, run commands, get the patch and destroy the sandbox. Sandboxes are destroyed when the work fails or the run is cancelled, also if the runner answers only after the caller has given up. Destroying is tried three times; nothing else is retried, because a command may already have run.
+- **Tests performed:** `cd server && ./mvnw test`: 238 run, 0 failures (20 new, with a stub runner). `RunnerClientIT`: 3 run, 0 failures, with the real runner and Docker. Messages are checked against `contracts/runner.yaml`.
+- **Issues:** If the server crashes, its sandboxes stay until their maximum lifetime (2 hours) and count towards the limit of 4. Crash recovery is P3-05 and P3-06. Output is not redacted here; the caller must do that. `RunnerClientIT` builds the runner first, so the server CI job takes longer.
+- **Next steps:** P1-03 `ProjectAnalyzer`. Dependency downloads still need the registry proxy (Kush).
+- **Hours spent / remaining estimate:** <fill in>
+
+## 2027-01-01
 - **Phase / task:** Phase 1 / P1-01 runner API; P1-05 review follow-up; contract changes from the PR 37 review
 - **Status:** IN REVIEW (needs Shivam; label `contract-change`)
 - **Files changed:** `contracts/runner.yaml`; `runner/{pom.xml,API-PROPOSAL.md}`; `runner/src/**`; `common/port/BudgetService.java`, its fake and contract test; `server/.../agentclient/{AgentTokens,InternalSecurityConfig,InternalService,InternalController}.java` and two tests; `docs/devlog/piyush.md`
