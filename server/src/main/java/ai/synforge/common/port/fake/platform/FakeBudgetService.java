@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,11 +21,13 @@ public class FakeBudgetService implements BudgetService {
     }
 
     private static final class Reservation {
+        private final Scope scope;
         private final List<Account> accounts;
         private final long amount;
         private boolean open = true;
 
-        private Reservation(List<Account> accounts, long amount) {
+        private Reservation(Scope scope, List<Account> accounts, long amount) {
+            this.scope = scope;
             this.accounts = accounts;
             this.amount = amount;
         }
@@ -50,21 +53,21 @@ public class FakeBudgetService implements BudgetService {
         }
         charged.forEach(account -> account.reserved += estimateMicro);
         UUID id = UuidCreator.getTimeOrderedEpoch();
-        reservations.put(id, new Reservation(charged, estimateMicro));
+        reservations.put(id, new Reservation(scope, charged, estimateMicro));
         return new Reserved(id, estimateMicro);
     }
 
     @Override
-    public synchronized void settle(UUID reservationId, long actualMicro, Usage used) {
+    public synchronized void settle(Scope scope, UUID reservationId, long actualMicro, Usage used) {
         requireNotNegative(actualMicro);
-        if (close(reservationId, actualMicro)) {
+        if (close(scope, reservationId, actualMicro)) {
             usage.add(used);
         }
     }
 
     @Override
-    public synchronized void release(UUID reservationId) {
-        close(reservationId, 0);
+    public synchronized void release(Scope scope, UUID reservationId) {
+        close(scope, reservationId, 0);
     }
 
     /** @param id the run, employee or workspace ID */
@@ -92,9 +95,10 @@ public class FakeBudgetService implements BudgetService {
         return Optional.empty();
     }
 
-    private boolean close(UUID reservationId, long actualMicro) {
+    private boolean close(Scope scope, UUID reservationId, long actualMicro) {
         Reservation reservation = reservations.get(reservationId);
-        if (reservation == null) {
+        if (reservation == null || !reservation.scope.workspaceId().equals(scope.workspaceId())
+                || !Objects.equals(reservation.scope.runId(), scope.runId())) {
             throw new PortException(PortException.Code.NOT_FOUND, "Unknown reservation");
         }
         if (!reservation.open) {

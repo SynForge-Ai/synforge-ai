@@ -5,7 +5,13 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Reserves and records spending. All amounts are micro-USD. */
+/**
+ * Reserves and records spending. All amounts are micro-USD.
+ *
+ * <p>A reservation can be closed only from its own scope: the same workspace and the same run (or no run). Otherwise
+ * {@code settle} and {@code release} throw {@link PortException} NOT_FOUND, as for an unknown reservation. The
+ * employee is not compared, because the agent service does not name one when it settles.
+ */
 public interface BudgetService {
 
     /** Reserves only if spent + reserved + estimate stays within every limit of the scope. */
@@ -15,10 +21,10 @@ public interface BudgetService {
      * Records the actual cost, even above the estimate, and frees the reservation.
      * Settling a closed reservation again changes nothing.
      */
-    void settle(UUID reservationId, long actualMicro, Usage usage);
+    void settle(Scope scope, UUID reservationId, long actualMicro, Usage usage);
 
     /** Frees an unused reservation. Does nothing if it is already closed. */
-    void release(UUID reservationId);
+    void release(Scope scope, UUID reservationId);
 
     /**
      * @param employeeId null for contract drafts and briefings

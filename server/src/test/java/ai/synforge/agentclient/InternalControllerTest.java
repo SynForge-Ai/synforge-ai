@@ -264,6 +264,28 @@ class InternalControllerTest {
         assertError(reply, "NOT_FOUND");
     }
 
+    /** Knowing the ID of a reservation is not enough to settle it. */
+    @Test
+    void refusesToSettleTheReservationOfAnotherRunOrWorkspace() throws Exception {
+        Reply reserved = post("/internal/budget/reserve", token, key("r"), reserveBody(List.of()));
+        String id = reserved.body().replaceAll(".*\"reservationId\":\"([^\"]+)\".*", "$1");
+        UUID otherRun = UUID.randomUUID();
+        String sameWorkspace = tokens.issueRun(run.workspaceId(), otherRun, UUID.randomUUID(), 1, VALID);
+        String otherWorkspace = tokens.issueRun(UUID.randomUUID(), run.runId(), UUID.randomUUID(), 1, VALID);
+        String draft = tokens.issueService(run.workspaceId(), AgentToken.Purpose.DRAFT, VALID);
+
+        for (Reply reply : List.of(
+                post("/internal/budget/settle", sameWorkspace, otherRun + ":s", settleBody(UUID.fromString(id))),
+                post("/internal/budget/settle", otherWorkspace, key("other"), settleBody(UUID.fromString(id))),
+                post("/internal/budget/settle", draft, "draft", settleBody(UUID.fromString(id))))) {
+            assertThat(reply.status()).isEqualTo(404);
+            assertError(reply, "NOT_FOUND");
+        }
+        assertThat(budget.spent(Level.EMPLOYEE, employee)).isZero();
+        assertThat(post("/internal/budget/settle", token, key("s"), settleBody(UUID.fromString(id))).status())
+                .isEqualTo(200);
+    }
+
     // Events
 
     @Test
