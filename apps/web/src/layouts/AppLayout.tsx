@@ -1,72 +1,107 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Bell } from 'lucide-react';
+import {
+  Activity,
+  Bell,
+  BookOpen,
+  CalendarCheck,
+  ClipboardList,
+  FolderGit2,
+  Settings,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { SignOutButton } from '../features/auth/components/SignOutButton';
+import { useActiveWorkspace, useMe } from '../features/auth/hooks';
+import { Logo, OfflineBanner } from '../shared/ui';
 import { MobileNav } from './MobileNav';
 
 const sidebarItems = [
-  { to: '/app', label: 'Today' },
-  { to: '/work', label: 'Work' },
-  { to: '/projects', label: 'Projects' },
-  { to: '/team', label: 'My Team' },
-  { to: '/knowledge', label: 'Knowledge' },
-  { to: '/trust', label: 'Trust' },
-  { to: '/control-room', label: 'Control Room' },
-  { to: '/notifications', label: 'Notifications' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/app', label: 'Today', icon: CalendarCheck },
+  { to: '/work', label: 'Work', icon: ClipboardList },
+  { to: '/team', label: 'My Team', icon: Users },
+  { to: '/control-room', label: 'Control Room', icon: Activity },
+  { to: '/projects', label: 'Projects', icon: FolderGit2 },
+  { to: '/knowledge', label: 'Knowledge', icon: BookOpen },
+  { to: '/trust', label: 'Trust', icon: ShieldCheck },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function AppLayout() {
+  const { data: me } = useMe();
+  const { pathname } = useLocation();
+  const activeIndex = sidebarItems.findIndex(
+    ({ to }) => pathname === to || pathname.startsWith(`${to}/`),
+  );
+  const { workspace } = useActiveWorkspace();
+
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="border-b border-slate-200 px-5 py-4">
-          <Link to="/app" className="text-lg font-semibold tracking-tight">
-            SynForge AI
-          </Link>
-        </div>
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-slate-200 bg-white px-3.5 py-4.5 md:flex">
+        <Link to="/app" className="px-2">
+          <Logo workspaceName={workspace?.name} />
+        </Link>
 
-        <nav aria-label="Workspace navigation" className="flex-1 space-y-1 p-3">
-          {sidebarItems.map((item) => (
+        <nav aria-label="Workspace navigation" className="relative grid gap-1">
+          {activeIndex >= 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-11 rounded-xl bg-zinc-950 transition-transform duration-400 ease-[cubic-bezier(.3,1.25,.4,1)]"
+              // One row is 2.75rem high with a 0.25rem gap.
+              style={{ transform: `translateY(${activeIndex * 3}rem)` }}
+            />
+          )}
+          {sidebarItems.map(({ to, label, icon: Icon }) => (
             <NavLink
-              key={item.to}
-              to={item.to}
+              key={to}
+              to={to}
               className={({ isActive }) =>
-                `block rounded-lg px-3 py-2 text-sm transition ${
+                `relative flex h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors duration-300 ${
                   isActive
-                    ? 'bg-slate-900 font-medium text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'text-white'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
             >
-              {item.label}
+              <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+              {label}
             </NavLink>
           ))}
         </nav>
+
+        <div className="mt-auto grid gap-2 border-t border-slate-200 pt-4">
+          {me && (
+            <p className="truncate px-2 text-sm text-slate-600">
+              {me.user.name ?? me.user.email}
+            </p>
+          )}
+          <SignOutButton />
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/app"
-              className="text-base font-semibold tracking-tight md:hidden"
-            >
-              SynForge AI
-            </Link>
-            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-              Workspace: Active
-            </span>
-          </div>
-
+        <OfflineBanner />
+        {workspace?.stoppedAt && (
+          <p
+            role="status"
+            className="bg-red-900 px-4 py-2 text-sm text-white sm:px-6"
+          >
+            This workspace is stopped. No run can start or continue.
+          </p>
+        )}
+        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6 md:justify-end">
+          <Link to="/app" className="md:hidden">
+            <Logo />
+          </Link>
           <Link
             to="/notifications"
             aria-label="Notifications"
-            className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            className="grid h-11 w-11 place-items-center rounded-full text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <Bell className="h-5 w-5" aria-hidden="true" />
           </Link>
         </header>
 
-        <main className="flex-1 p-4 pb-20 sm:p-6 md:pb-6">
+        <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-6">
           <Outlet />
         </main>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
 
 export interface ConfirmDialogProps {
@@ -28,6 +28,17 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Focus moves into the dialog, and returns to where it was on close.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    panelRef.current?.focus();
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,13 +65,15 @@ export function ConfirmDialog({
         }}
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+        className="relative z-10 w-full sf-pop max-w-md rounded-[20px] border border-slate-200 bg-white p-6 shadow-2xl outline-none"
       >
-        <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+        <h2 id={titleId} className="font-display text-xl font-medium text-slate-900">
           {title}
         </h2>
         <p id={descriptionId} className="mt-2 text-sm text-slate-600">

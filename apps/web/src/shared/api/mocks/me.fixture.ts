@@ -25,7 +25,7 @@ export const mockMeResponse: GetMeResponse = {
     role: 'engineer',
     teamSize: '2-5',
     mainProblem: 'Verify AI engineering changes before merging',
-    completedAt: null,
+    completedAt: '2026-12-01T00:05:00Z',
     skippedAt: null,
   },
 };
