@@ -1,6 +1,6 @@
 # Runner API: proposal for review
 
-**Status:** proposed. Create, upload, exec, diff and destroy work inside the runner; the HTTP endpoints below are not built. **Needs:** Shivam's approval (questions 1 to 4) and Kush's answer (question 5).
+**Status:** questions 1 to 4 were approved by Shivam on 2026-12-31 (PR 37). The endpoints are built and now defined in `contracts/runner.yaml`, which wins if the two differ. **Still open:** Kush's answer to question 5, and the two limits marked "proposed".
 
 The workplan names five actions for `RunnerClient` (P1-02): create, upload, exec, diff and destroy. No contract C1 to C10 gives their paths or fields. `RunnerClient` is the only caller, so this does not affect the web app or the platform packages.
 
@@ -41,7 +41,7 @@ Exec result:
 | `404` | Unknown sandbox |
 | `409` | The sandbox is already running a command, already has its files, or has none to compare |
 | `422` | There is no usable patch: it is over the limit, or the workspace holds another git repository. It is never cut |
-| `503` | Docker is unavailable, or the command could not be started. A check must then be `not_run`, not failed |
+| `503` | Docker is unavailable, all sandboxes are in use, or the command could not be started. A check must then be `not_run`, not failed |
 
 ## Proposed limits
 
@@ -56,6 +56,8 @@ The Reference requires these limits but gives no numbers. They are set in `appli
 | Output kept per command (start and end) | 256 KB |
 | Largest diff | 10 MB |
 | Longest upload or diff | 2 minutes |
+| Largest archive (proposed) | 256 MB, and unpacked at most the workspace |
+| Sandboxes at once on one machine (proposed) | 4, set with `SANDBOX_MAX_COUNT` |
 | Longest command | 10 minutes |
 | Longest sandbox lifetime | 2 hours |
 

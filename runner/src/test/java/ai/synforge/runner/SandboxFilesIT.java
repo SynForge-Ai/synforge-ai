@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.AfterEach;
@@ -144,6 +145,19 @@ class SandboxFilesIT {
     }
 
     @Test
+    void refusesAnArchiveOverTheUploadLimit() {
+        UUID id = service.create(Stack.NODE);
+
+        byte[] random = new byte[3_000_000];
+        new Random(1).nextBytes(random);
+        String hardToCompress = Base64.getEncoder().encodeToString(random);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> service.upload(id, stream(Map.of("a", hardToCompress))))
+                .withMessageContaining("larger than");
+    }
+
+    @Test
     void doesNotUnpackOutsideTheWorkspace() {
         UUID id = service.create(Stack.NODE);
 
@@ -188,7 +202,7 @@ class SandboxFilesIT {
     }
 
     /** A minimal ustar writer, so that the runner needs no archive library and tests can use hostile names. */
-    private static byte[] archive(Map<String, String> files) {
+    static byte[] archive(Map<String, String> files) {
         var bytes = new ByteArrayOutputStream();
         try (var out = new GZIPOutputStream(bytes)) {
             for (var file : files.entrySet()) {
@@ -230,6 +244,6 @@ class SandboxFilesIT {
         var disk = DataSize.ofMegabytes(32);
         return new ExecService(new SandboxRuntime("runc", environment), new SandboxLimits(1,
                 DataSize.ofMegabytes(512), 64, disk, disk, disk, DataSize.ofBytes(10_000),
-                DataSize.ofKilobytes(100), Duration.ofMinutes(1), Duration.ofMinutes(5)));
+                DataSize.ofKilobytes(100), DataSize.ofMegabytes(1), 100, Duration.ofMinutes(1), Duration.ofMinutes(5)));
     }
 }

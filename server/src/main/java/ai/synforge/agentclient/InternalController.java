@@ -53,7 +53,7 @@ class InternalController {
 
     @PostMapping("/budget/settle")
     ResponseEntity<String> settle(@AuthenticationPrincipal AgentToken token, HttpServletRequest request) {
-        return once(token, request, InternalApi.SettleRequest.class, service::settle);
+        return once(token, request, InternalApi.SettleRequest.class, body -> service.settle(token, body));
     }
 
     @PostMapping("/events")

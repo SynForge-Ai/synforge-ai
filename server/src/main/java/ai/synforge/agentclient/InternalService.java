@@ -111,10 +111,11 @@ class InternalService {
     }
 
     /** Also allowed for a stopped run, because the money is already spent. */
-    SettleResponse settle(SettleRequest request) {
-        // The port cannot tell whose reservation this is. See the devlog, 2026-12-30: BudgetService needs the scope.
+    SettleResponse settle(AgentToken token, SettleRequest request) {
+        UUID runId = token instanceof AgentToken.Run run ? run.runId() : null;
+        var scope = new BudgetService.Scope(token.workspaceId(), null, runId);
         long cost = cost(request.model(), request.inputTokens(), request.outputTokens());
-        budget.settle(request.reservationId(), cost, new BudgetService.Usage(
+        budget.settle(scope, request.reservationId(), cost, new BudgetService.Usage(
                 request.model(), request.providerRequestId(), request.inputTokens(), request.outputTokens(), 0));
         return new SettleResponse(cost);
     }

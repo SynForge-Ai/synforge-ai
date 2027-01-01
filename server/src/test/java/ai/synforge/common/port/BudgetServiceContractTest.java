@@ -8,6 +8,7 @@ import ai.synforge.common.port.BudgetService.LimitReached;
 import ai.synforge.common.port.BudgetService.Reserved;
 import ai.synforge.common.port.BudgetService.Scope;
 import ai.synforge.common.port.BudgetService.Usage;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,9 +56,9 @@ public abstract class BudgetServiceContractTest {
         Scope scope = scope(100, 100, 100);
         UUID reservation = reserve(scope, 80);
 
-        budget().settle(reservation, 30, usage);
-        budget().settle(reservation, 30, usage);
-        budget().release(reservation);
+        budget().settle(scope, reservation, 30, usage);
+        budget().settle(scope, reservation, 30, usage);
+        budget().release(scope, reservation);
 
         assertThat(budget().reserve(scope, 71)).isEqualTo(new LimitReached(Level.RUN, 30, 100));
         assertThat(budget().reserve(scope, 70)).isInstanceOf(Reserved.class);
@@ -68,7 +69,7 @@ public abstract class BudgetServiceContractTest {
         Scope scope = scope(100, 100, 100);
         UUID reservation = reserve(scope, 80);
 
-        budget().settle(reservation, 120, usage);
+        budget().settle(scope, reservation, 120, usage);
 
         assertThat(budget().reserve(scope, 1)).isEqualTo(new LimitReached(Level.RUN, 120, 100));
     }
@@ -78,8 +79,8 @@ public abstract class BudgetServiceContractTest {
         Scope scope = scope(100, 100, 100);
         UUID reservation = reserve(scope, 100);
 
-        budget().release(reservation);
-        budget().release(reservation);
+        budget().release(scope, reservation);
+        budget().release(scope, reservation);
 
         assertThat(budget().reserve(scope, 100)).isInstanceOf(Reserved.class);
     }
@@ -94,7 +95,27 @@ public abstract class BudgetServiceContractTest {
 
     @Test
     void refusesAnUnknownReservation() {
-        assertRefused(PortException.Code.NOT_FOUND, () -> budget().settle(UUID.randomUUID(), 1, usage));
-        assertRefused(PortException.Code.NOT_FOUND, () -> budget().release(UUID.randomUUID()));
+        Scope scope = scope(100, 100, 100);
+        assertRefused(PortException.Code.NOT_FOUND, () -> budget().settle(scope, UUID.randomUUID(), 1, usage));
+        assertRefused(PortException.Code.NOT_FOUND, () -> budget().release(scope, UUID.randomUUID()));
+    }
+
+    @Test
+    void refusesAReservationOfAnotherRunOrWorkspace() {
+        Scope scope = scope(100, 100, 100);
+        UUID reservation = reserve(scope, 100);
+
+        for (Scope other : List.of(
+                new Scope(scope.workspaceId(), scope.employeeId(), UUID.randomUUID()),
+                new Scope(UUID.randomUUID(), scope.employeeId(), scope.runId()),
+                new Scope(scope.workspaceId(), null, null))) {
+            assertRefused(PortException.Code.NOT_FOUND, () -> budget().settle(other, reservation, 1, usage));
+            assertRefused(PortException.Code.NOT_FOUND, () -> budget().release(other, reservation));
+        }
+
+        // Still reserved, and its own run can close it without naming the employee.
+        assertThat(budget().reserve(scope, 1)).isInstanceOf(LimitReached.class);
+        budget().release(new Scope(scope.workspaceId(), null, scope.runId()), reservation);
+        assertThat(budget().reserve(scope, 100)).isInstanceOf(Reserved.class);
     }
 }

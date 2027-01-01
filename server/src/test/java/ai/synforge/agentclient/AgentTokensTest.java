@@ -106,7 +106,7 @@ class AgentTokensTest {
 
     @Test
     void needsStrongAndDifferentSecretsOutsideLocal() {
-        for (String weak : new String[] {"", "change-me", "a".repeat(31)}) {
+        for (String weak : new String[] {"", "change-me", "a".repeat(31), " ".repeat(40), "a" + " ".repeat(40)}) {
             assertThatIllegalStateException().isThrownBy(() -> tokens(weak, SHARED, NOW));
             assertThatIllegalStateException().isThrownBy(() -> tokens(SECRET, weak, NOW));
         }
