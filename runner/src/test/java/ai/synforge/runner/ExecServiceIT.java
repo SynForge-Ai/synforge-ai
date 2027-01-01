@@ -191,6 +191,16 @@ class ExecServiceIT {
         assertThat(containers(id)).isEmpty();
     }
 
+    /** Counts all sandboxes of the machine, also those of a runner that crashed. */
+    @Test
+    void refusesMoreSandboxesThanTheMachineCanHold() {
+        service.create(Stack.NODE);
+
+        assertThatExceptionOfType(SandboxException.class)
+                .isThrownBy(() -> service(Duration.ofMinutes(5), 1).create(Stack.NODE))
+                .withMessageContaining("in use");
+    }
+
     /** A command that ran in a dead sandbox must not look like a failed command. */
     @Test
     void reportsASandboxThatDied() throws Exception {
@@ -222,12 +232,16 @@ class ExecServiceIT {
     }
 
     private static ExecService service(Duration lifetime) {
+        return service(lifetime, 100);
+    }
+
+    private static ExecService service(Duration lifetime, int maxSandboxes) {
         var environment = new MockEnvironment();
         environment.setActiveProfiles("local");
         var disk = DataSize.ofMegabytes(32);
         return new ExecService(new SandboxRuntime("runc", environment), new SandboxLimits(1,
                 DataSize.ofMegabytes(512), 64, disk, disk, disk, DataSize.ofBytes(10_000),
-                DataSize.ofKilobytes(100),
+                DataSize.ofKilobytes(100), disk, maxSandboxes,
                 Duration.ofMinutes(1), lifetime));
     }
 

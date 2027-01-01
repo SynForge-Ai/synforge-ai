@@ -19,6 +19,7 @@
 
     <properties>
         <java.version>21</java.version>
+        <json-schema-validator.version>2.0.4</json-schema-validator.version>
     </properties>
 
     <dependencies>
@@ -33,6 +34,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Same version as the server. Checks the API against contracts/runner.yaml. -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${json-schema-validator.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

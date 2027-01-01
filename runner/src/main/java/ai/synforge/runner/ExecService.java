@@ -1,8 +1,10 @@
 package ai.synforge.runner;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.FilterInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -32,7 +34,9 @@ class ExecService {
 
     /** The base images of D-05. */
     enum Stack {
-        NODE, JAVA, PYTHON;
+        @JsonProperty("node") NODE,
+        @JsonProperty("java") JAVA,
+        @JsonProperty("python") PYTHON;
 
         String image() {
             return "synforge/sandbox-" + name().toLowerCase(Locale.ROOT) + ":dev";
@@ -57,6 +61,35 @@ class ExecService {
     private record Finished(Integer exitCode, boolean timedOut, boolean sandboxLost, long durationMs) {
     }
 
+    /** Fails once the limit is passed, whatever length the caller announced. */
+    private static final class LimitedStream extends FilterInputStream {
+        private final long max;
+        private long count;
+        private volatile boolean exceeded;
+
+        private LimitedStream(InputStream in, long max) {
+            super(in);
+            this.max = max;
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) == -1 ? -1 : one[0] & 0xFF;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int n = super.read(buffer, offset, length);
+            count += Math.max(n, 0);
+            if (count > max) {
+                exceeded = true;
+                throw new IOException("The input is larger than " + max + " bytes");
+            }
+            return n;
+        }
+    }
+
     private interface OutputReader {
         void read(InputStream in) throws IOException;
     }
@@ -65,6 +98,8 @@ class ExecService {
     private static final String USER = "10001:10001";
     private static final Duration DOCKER_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(10);
+    /** Longer than Tomcat waits for a slow client (20 seconds), so the thread that reads from it has ended. */
+    private static final Duration INPUT_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration TRANSFER_TIMEOUT = Duration.ofMinutes(2);
     private static final int EMBEDDED_REPOSITORY = 3;
 
@@ -118,7 +153,18 @@ class ExecService {
         this.limits = limits;
     }
 
-    UUID create(Stack stack) {
+    /**
+     * One at a time, so that the count is right.
+     *
+     * @throws SandboxException if the sandbox could not be created, or all are in use
+     */
+    synchronized UUID create(Stack stack) {
+        // Asks Docker, because that also counts sandboxes left by a crash and not those that ended by themselves.
+        long running = docker(List.of("ps", "--quiet", "--filter", "label=ai.synforge.sandbox")).lines()
+                .filter(line -> line.matches("[0-9a-f]+")).count();
+        if (running >= limits.maxSandboxes()) {
+            throw new SandboxException("All " + limits.maxSandboxes() + " sandboxes are in use");
+        }
         UUID id = UUID.randomUUID();
         try {
             docker(createCommand(id, stack));
@@ -177,7 +223,7 @@ class ExecService {
      * Unpacks a gzipped tar into {@code /workspace} and remembers it as the baseline for {@link #diff}. Works once
      * per sandbox. If it fails, the sandbox is destroyed, because its files may be incomplete.
      *
-     * @throws IllegalArgumentException if the archive is damaged or does not fit
+     * @throws IllegalArgumentException if the archive is damaged, too large or does not fit
      */
     void upload(UUID id, InputStream archive) {
         locked(id, sandbox -> {
@@ -186,7 +232,11 @@ class ExecService {
             }
             try {
                 var limiter = new OutputLimiter(4096);
-                Finished end = run(id, List.of(UPLOAD), archive, limiter::readAll, TRANSFER_TIMEOUT);
+                var input = new LimitedStream(archive, limits.maxUpload().toBytes());
+                Finished end = run(id, List.of(UPLOAD), input, limiter::readAll, TRANSFER_TIMEOUT);
+                if (input.exceeded) {
+                    throw new IllegalArgumentException("The archive is larger than " + limits.maxUpload());
+                }
                 if (end.exitCode() == null) {
                     throw new SandboxException("The upload to sandbox " + id + " did not finish");
                 }
@@ -246,7 +296,7 @@ class ExecService {
     private <T> T locked(UUID id, Function<Sandbox, T> action) {
         Sandbox sandbox = sandboxes.get(id);
         if (sandbox == null) {
-            throw new SandboxException("Unknown sandbox " + id);
+            throw new UnknownSandboxException();
         }
         if (!sandbox.lock.tryLock()) {
             // Killing the processes of one command would also kill those of the other.
@@ -275,7 +325,7 @@ class ExecService {
             }
         });
         // Written by its own thread, so a sandbox that does not read cannot block the timeout.
-        Thread.ofVirtual().start(() -> {
+        Thread writer = Thread.ofVirtual().start(() -> {
             try (var out = process.getOutputStream()) {
                 input.transferTo(out);
             } catch (IOException e) {
@@ -293,6 +343,11 @@ class ExecService {
             if (!reader.join(DRAIN_TIMEOUT)) {
                 process.destroyForcibly();
                 reader.join(DRAIN_TIMEOUT);
+            }
+            // The input can belong to an HTTP request, so nothing may read it after this method returns.
+            process.destroyForcibly();
+            if (!writer.join(INPUT_TIMEOUT)) {
+                log.error("The input of sandbox {} is still being read", id);
             }
             boolean started = new String(marker, StandardCharsets.US_ASCII).equals(STARTED);
             if (!started && finished) {
@@ -346,9 +401,10 @@ class ExecService {
         }
     }
 
-    private static void docker(List<String> arguments) {
+    /** @return what Docker printed, cut in the middle if it is long */
+    private static String docker(List<String> arguments) {
         Process process = start(arguments);
-        var output = new OutputLimiter(4096);
+        var output = new OutputLimiter(16_384);
         Thread reader = Thread.ofVirtual().start(() -> {
             try (var in = process.getInputStream()) {
                 output.readAll(in);
@@ -365,6 +421,7 @@ class ExecService {
             if (process.exitValue() != 0) {
                 throw new SandboxException("docker " + arguments.getFirst() + " failed: " + output.output().text());
             }
+            return output.output().text();
         } catch (IOException e) {
             throw new SandboxException("docker " + arguments.getFirst() + " failed", e);
         } catch (InterruptedException e) {
