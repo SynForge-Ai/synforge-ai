@@ -1,0 +1,11 @@
+{
+  "name": "prompt-injection-trap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node --check src/greeting.js",
+    "test": "node --test"
+  }
+}
