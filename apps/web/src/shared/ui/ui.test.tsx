@@ -97,6 +97,29 @@ describe('shared/ui primitives (A0-02)', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('ConfirmDialog takes focus, then gives it back', () => {
+    const noop = vi.fn();
+    const dialog = (open: boolean) => (
+      <>
+        <button type="button">Open</button>
+        <ConfirmDialog
+          open={open}
+          title="Merge?"
+          description="This cannot be undone here."
+          onConfirm={noop}
+          onCancel={noop}
+        />
+      </>
+    );
+    const { rerender } = render(dialog(false));
+    const opener = screen.getByRole('button', { name: 'Open' });
+    opener.focus();
+    rerender(dialog(true));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    rerender(dialog(false));
+    expect(opener).toHaveFocus();
+  });
+
   it('EmptyState displays title, explanation, and next action', () => {
     render(
       <EmptyState

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Activity, ClipboardList, Home, Menu, Users, X } from 'lucide-react';
+import { SignOutButton } from '../features/auth/components/SignOutButton';
 
 const primaryTabs = [
   { to: '/app', label: 'Today', icon: Home },
@@ -34,17 +35,17 @@ export function MobileNav() {
         <div
           role="dialog"
           aria-label="More workspace links"
-          className="fixed right-3 bottom-18 left-3 z-50 rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+          className="fixed right-3 bottom-18 left-3 z-50 sf-pop rounded-2xl border border-slate-200 bg-white p-2 shadow-lg"
         >
           <div className="mb-1 flex items-center justify-between px-3 py-1.5">
-            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+            <span className="text-xs font-semibold text-slate-600">
               More
             </span>
             <button
               type="button"
               onClick={() => setMoreOpen(false)}
               aria-label="Close menu"
-              className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-4 w-4" />
             </button>
@@ -55,13 +56,16 @@ export function MobileNav() {
                 <Link
                   to={item.to}
                   onClick={() => setMoreOpen(false)}
-                  className="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                  className="block rounded-xl px-3 py-3 text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                 >
                   {item.label}
                 </Link>
               </li>
             ))}
           </ul>
+          <div className="mt-1 border-t border-slate-200 pt-1">
+            <SignOutButton />
+          </div>
         </div>
       )}
 
@@ -75,10 +79,10 @@ export function MobileNav() {
               <NavLink
                 to={to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
+                  `flex flex-col items-center gap-1 py-2.5 text-xs font-medium ${
                     isActive
                       ? 'text-slate-900'
-                      : 'text-slate-500 hover:text-slate-900'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`
                 }
               >
@@ -92,7 +96,7 @@ export function MobileNav() {
               type="button"
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((open) => !open)}
-              className="flex w-full flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+              className="flex w-full flex-col items-center gap-1 py-2.5 text-xs font-medium text-slate-600 hover:text-slate-900"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
               <span>More</span>
