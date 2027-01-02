@@ -62,6 +62,8 @@ class HealthControllerTest {
     @Test
     void nonHealthEndpointIsDeniedByDefault() throws Exception {
         mockMvc.perform(get("/api/v1/tasks"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"))
+                .andExpect(jsonPath("$.error.requestId").isNotEmpty());
     }
 }
