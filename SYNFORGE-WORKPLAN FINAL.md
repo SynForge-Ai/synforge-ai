@@ -104,7 +104,7 @@ C10 sits entirely inside Piyush's track, so it never blocks Kush or Ayush. They 
 |---|---|
 | `JobQueue`, `JobHandler` | enqueue, claim, heartbeat, complete, fail; writes carry the `fence` value |
 | `ActivityLog` | `append(runId, employeeId, type, stage, payload, jobId, fence) → seq` (checks active job `fence`; event and outbox in one transaction) |
-| `BudgetService` | `reserve(scope, estimate)`, `settle(reservation, actual, usage)`, `release` |
+| `BudgetService` | `reserve(scope, estimate)`, `settle(scope, reservationId, actual, usage)`, `release(scope, reservationId)` (checks `workspace` + `run` scope; `NOT_FOUND` on mismatch) |
 | `TaskTransitions` | `transition(taskId, expectedVersion, toState, actor, reason)` for API/user calls; worker overload includes `(jobId, fence)` |
 | `RunContextReader` | approved contract and hash, employee, grants, project commands, rules, unread guidance, pause/cancel/stop flags |
 | `PolicyEngine` | `authorize(actor, action, resource) → allowed / denied(ruleId) / needsApproval(ruleId)` (fallback rule `POL_DEFAULT_DENY`; deterministic path globs for exclusions) |
