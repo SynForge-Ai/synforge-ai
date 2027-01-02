@@ -416,6 +416,8 @@ GITHUB_APP_PRIVATE_KEY_PATH=
 GITHUB_WEBHOOK_SECRET=
 SMTP_URL=smtp://localhost:1025
 AGENTS_URL=http://localhost:8000
+AGENT_TOKEN_SECRET=             # server only, >=32 chars, must differ from AGENT_SHARED_SECRET
+AGENT_SHARED_SECRET=            # shared with agents/, >=32 chars, must differ from AGENT_TOKEN_SECRET
 RUNNER_URL=http://localhost:8090
 SANDBOX_RUNTIME=runc            # runsc (gVisor) required in staging and production
 PASSPORT_SIGNING_KEY_PATH=
@@ -444,6 +446,7 @@ Outside `local`, startup fails if any secret is empty or a placeholder, or if `S
 
 ```dotenv
 PLATFORM_INTERNAL_URL=http://localhost:8080/internal
+AGENT_SHARED_SECRET=            # shared with server, >=32 chars, must match server
 CHECKPOINT_DATABASE_URL=postgresql://synforge_agents:change-me@localhost:5432/synforge
 # Default mode/fallback for local tests only; production calls receive ephemeral resolved config from Java [PROPOSED]
 LLM_PROVIDER=fake
