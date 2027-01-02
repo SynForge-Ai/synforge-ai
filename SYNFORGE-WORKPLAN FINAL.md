@@ -305,8 +305,8 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 | Phase | Status | Gate date | Notes |
 |---|---|---|---|
-| 0 | IN PROGRESS | | K0-01–K0-05, P0-01–P0-04, A0-01–A0-03 merged on `dev` (`38d6604`). Remaining before `contracts-v1`: S0-01/S0-02, PR #25 review, Kush `openapi.yaml` `/llm/*` & `/free-trial/status`, `dev` → `main` PR. |
-| 1 | NOT STARTED | | |
+| 0 | COMPLETE | 2026-12-30 | `contracts-v1` tagged on `main` (`c9b8043`, PR #32 from `dev` `48657a6`). All C1–C10 contracts, `V1`–`V8`, BYOK/Free Trial OpenAPI (PR #29), and generated web types (PR #31) merged. Follow-up: `S0-01`/`S0-02` (`CODEOWNERS`, PR template, `check-ownership.sh`, branch protection). |
+| 1 | IN PROGRESS | | Unlocked by `contracts-v1` (`2026-12-30`). Team may start `P1-01`–`P1-05`, `K1-01`–`K1-05`, `A1-01`–`A1-04`. |
 | 2 | NOT STARTED | | |
 | 3 | NOT STARTED | | |
 | 4 | NOT STARTED | | |
@@ -343,7 +343,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 ### MILESTONE 0 — Phase 0: Project Foundation
 
-**Status:** NOT STARTED
+**Status:** COMPLETE (2026-12-30 — tagged `contracts-v1` on `main` `c9b8043`; `S0-01`/`S0-02` follow-up noted)
 **Objective:** repository, environments, contracts and stand-ins.
 **Product outcome:** no user features. Three people can now build in parallel.
 **Features:** repository layout (§4), local infrastructure (§20.2), CI, frozen contracts.
@@ -391,10 +391,10 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 **Independent deliverables:** each person's table above. **File ownership:** Workplan §0.
 
 **Completion checklist**
-- [ ] Contracts C1–C10 merged and tagged
-- [ ] Open decisions due in M0 recorded in `docs/`
-- [ ] Piyush, Kush, Ayush each demo their slice running alone
-- [ ] CI and ownership check green
+- [x] Contracts C1–C10 merged and tagged (`contracts-v1`, PR #32, `c9b8043`)
+- [x] Open decisions due in M0 recorded in `docs/` (`docs/ADRs.md`)
+- [x] Piyush, Kush, Ayush each demo their slice running alone (verified via devlogs: `server` 154+4, `runner` 7, `agents` 66, `apps/web` 40 + build)
+- [ ] CI and ownership check green *(follow-up: finish `S0-01`/`S0-02` — `CODEOWNERS`, PR template, `check-ownership.sh`, branch protection)*
 
 **Demonstrable result:** three separate runnable skeletons.
 **What can we do now that we could not before?** Start three streams of work that cannot block each other.
@@ -403,7 +403,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 
 ### MILESTONE 1 — Phase 1: Core Platform
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (started 2026-12-30, unlocked by `contracts-v1`)
 **Objective:** a person can sign in, connect a repository and understand it.
 **Product outcome:** Start Free → sign-in → onboarding → GitHub → project briefing.
 **Features:** three sign-in methods, sessions, CSRF, workspaces, skippable onboarding, GitHub App install and revoke, webhooks, repository picker, sample project, analysis, app shell and navigation.
@@ -482,7 +482,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | P2-01 | Six `roles/*.yaml` and versioned `agents/prompts/` | None | All six load and validate | 14+4 |
 | P2-02 | `agents/`: `POST /draft-contract` and `/briefing`; Java `ContractDrafter` in `agentclient/` calls it; D-09 participants, estimate, clarifying questions | `fake` model | Valid draft or clear failure | 18+8 |
 | P2-03 | Real model through LangChain, budget reserve and settle calls, secret redaction | Fake `BudgetService` | Same tests pass on fake and real model | 12+5 |
-| P2-04 | `[PROPOSED]` Common LLM Gateway (`agents/llm/`): provider-neutral adapter interface (`fake`, Anthropic, OpenAI, Gemini), capability checks, normalized error taxonomy (`auth_invalid`, `rate_limited`, `timeout`, etc.), ephemeral resolved config (no key persistence) (§9.9) | `fake` adapter | Same contract tests pass across adapters; no provider coupling in graphs | TBD |
+| P2-04 | `[PROPOSED]` Common LLM Gateway (`agents/llm/`): provider-neutral adapter interface (`fake`, Anthropic, OpenAI, Gemini), capability checks, normalized error taxonomy (`auth_invalid`, `rate_limited`, `timeout`, etc.), `SecretStr` + body-log ban + redacting exception handler, no `LLM_API_KEY` env outside `local`, fixed provider egress allow-list (or call Java `/internal/llm/complete` proxy after `contract-change`) (§9.9, §18.3) | `fake` adapter | Same contract tests pass across adapters; no provider coupling in graphs; zero secret leakage on errors/logs/checkpoints | TBD |
 
 #### Kush
 
@@ -492,7 +492,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K2-02 | `PermissionService`, `security/PolicyEngine`, `rules/policy.yaml` | None | Every §7 rule has a test, incl. `POL_ALLOW_GRANTED`; first `deny` or `request_approval` wins; default deny | 16+9 |
 | K2-03 | `usage/`: `BudgetService` reserve/settle, limits, `/usage` | None | Concurrent reserve cannot exceed limit | 10+5 |
 | K2-04 | `task/`, `contract/`: create, messages, `TaskStateMachine`, generate, edit, `CostEstimator`, hash, approve, reject | Fake `ContractDrafter` | Stale version gives 409; illegal transitions rejected; `contract_pending → draft` allowed | 24+10 |
-| K2-05 | `[PROPOSED]` `V9__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols); `ai.synforge.byok` (envelope encryption, `/llm/*` CRUD/validate, `ExecutionModeSelector` locking `execution_mode`); zero silent fallback to SynForge keys (§6.7, §9.9) | `local` KEK profile | Plaintext key never in API/logs/Runner; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end | TBD |
+| K2-05 | `[PROPOSED]` `V9__byok_and_execution_memory.sql` (BYOK/checkpoint tables + `task_runs`/`usage_records` cols; nullable `encrypted_key`/`wrapped_dek` for crypto-shred); `ai.synforge.byok` (AES-256-GCM + AAD envelope encryption, fail-closed `local` KEK guard, HMAC `request_hash`, `/llm/*` CRUD/validate + rate limits, per-call `status='active'` check halting revoked runs, never auto-revoke upstream key, `ExecutionModeSelector` locking `execution_mode`, Logback + exact-key redaction, Java LLM proxy if approved); fix `keyHint` regex (`-`/`_`) + `writeOnly: true` in `openapi.yaml` via `contract-change` (§6.7, §9.9, §18.3) | `local` KEK profile | 10-case BYOK security test matrix passes; `SYNFORGE_FREE_TRIAL_ENABLED=false` works end-to-end; zero silent fallback | TBD |
 
 #### Ayush
 
@@ -502,7 +502,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | A2-02 | `features/firstday`: stepper, demo-skipped path, `PermissionEditor`, limit input | MSW | Resumes from server step; widening access confirms | 18+6 |
 | A2-03 | `features/tasks`: `TaskList`, `TaskComposer`, question and answer thread | MSW | 10–10,000 character rule enforced | 18+5 |
 | A2-04 | `features/contracts`: `ContractView`, version history, edit, approve, reject | Contract fixtures | 409 reloads latest version | 20+6 |
-| A2-05 | `[PROPOSED]` BYOK provider, model & encrypted API-key settings UI in `features/settings/` (displays `key_hint` only, validate & revoke actions) | MSW | Never shows/stores plaintext key after save; clear BYOK error states | TBD |
+| A2-05 | `[PROPOSED]` BYOK provider, model & encrypted API-key settings UI in `features/settings/` (`type="password"`, `autoComplete="off"`, clear form/state immediately after save, never use web storage/URL/query cache, displays `key_hint` only, validate & disconnect/rotate actions) | MSW | Never shows/stores plaintext key after save; clear BYOK error states | TBD |
 
 #### Shivam
 
@@ -806,9 +806,9 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 **Status:** NOT STARTED. Starts only after CP6.
 **Objective:** run independent work at the same time and let users define workflows (§17.1); add the other `[V1]` items, PWA and push.
 **Product outcome:** faster multi-specialist tasks, reusable workflows, phone notifications.
-**Features:** workflow graphs with `agent`, `check`, `condition`, `human_gate`, `join` nodes; up to 3 parallel nodes; builder; PWA; Web Push.
+**Features:** workflow graphs with `agent`, `check`, `condition`, `human_gate`, `join` nodes; up to 3 parallel nodes; builder; PWA; Web Push; `[PROPOSED]` individual AI employee interaction (targeted `task_messages` + isolated per-employee context, §17.1).
 
-**First, freeze `contracts-v2`:** workflow endpoints (Kush), graph events (Piyush), graph JSON (Shivam approves).
+**First, freeze `contracts-v2`:** workflow endpoints (Kush), graph events (Piyush), graph JSON (Shivam approves), plus `[PROPOSED]` `targetEmployeeId`/`replyToMessageId` on `task_messages`/`Guidance` and `message.created` event (§17.1).
 
 #### Piyush
 
@@ -817,6 +817,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | P7-01 | `agents/graphs/`: `Send` fan-out and join, at most 3 parallel nodes, budget and stop on every node | `fake` model, fixture graphs | Parallel nodes cannot exceed the contract cap | 24+12 |
 | P7-02 | One branch and sandbox per writing node; merge in fixed order; one conflict attempt then `needs_input`; all checks re-run on the merged commit | Fake platform ports | Conflict escalates; branch results never count as Proven | 28+14 |
 | P7-03 | `workflow_node` job handler, `node_runs`; orchestrator queues a node when its inputs finish | Fake `JobQueue` | Crash-resume leaves no lost node | 16+8 |
+| P7-04 | `[PROPOSED]` Per-employee targeted guidance filtering & isolated thread context in `agents/graphs/`, plus read-only `EMPLOYEE_REPLY` turn (§17.1) | `fake` model, fake `TaskMessages` | Direct msg reaches only target employee; read-only reply cannot write or exceed budget | TBD |
 
 #### Kush
 
@@ -825,6 +826,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | K7-01 | Migration: `workflow_templates`, `node_runs`, `run_steps.node_run_id` | None | Migrates from MVP schema | 4+2 |
 | K7-02 | `GET/POST /workflows`, `GET /runs/{id}/graph`; reject cycles; named predicates; graph covered by `content_hash`; `human_gate` as `workflow_gate` approval | Fixture node rows | A gate cannot be skipped | 30+14 |
 | K7-03 | `/push/subscriptions`, `PushSender`, dead-subscription cleanup | Mock push endpoint | Delivery test passes | 10+5 |
+| K7-04 | `[PROPOSED]` Migration adding nullable `target_employee_id`, `reply_to_message_id` to `task_messages` + index; `?employeeId=`/`?scope=` filters on `/tasks/{id}/messages`; participant & workspace validation; per-recipient consumption (§17.1) | None | Non-participant rejected; existing `NULL` broadcast messages unchanged | TBD |
 
 #### Ayush
 
@@ -833,6 +835,7 @@ Order follows real dependencies. The First-Day **demo** is in Phase 4, not Phase
 | A7-01 | `features/workflows`: desktop builder at `/workflows` | MSW | Invalid graph shows the reason | 32+10 |
 | A7-02 | Graph status view, read-only on phone | Graph fixtures | All node states render | 12+4 |
 | A7-03 | Manifest, Workbox shell cache, install prompt, push subscribe | Mock endpoint | No token or code cached; approvals never queued offline | 14+6 |
+| A7-04 | `[PROPOSED]` Per-employee chat selector & filtered thread view in task timeline / Control Room (§17.1) | MSW | User can message a single employee or broadcast without mixing threads | TBD |
 
 **Shivam (leadership):** approve `contracts-v2`; review merge and budget logic.
 **Dependencies and frozen contracts:** `contracts-v2`, C10 additions.

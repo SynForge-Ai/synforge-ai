@@ -950,11 +950,12 @@ CREATE TABLE llm_provider_credentials (
   user_id uuid REFERENCES users,              -- NULL = workspace-shared key
   provider text NOT NULL CHECK (provider IN ('anthropic', 'openai', 'gemini')),
   label text NOT NULL,
-  encrypted_key bytea NOT NULL,               -- AES-GCM ciphertext encrypted by DEK
-  wrapped_dek bytea NOT NULL,                 -- DEK wrapped by KMS / Vault KEK
+  encrypted_key bytea,                        -- AES-256-GCM (96-bit IV + ciphertext + tag), AAD = workspace_id|id|provider|key_version; NULLed on revoke (crypto-shred)
+  wrapped_dek bytea,                          -- DEK wrapped by KMS / Vault KEK; NULLed on revoke (crypto-shred)
   key_version text NOT NULL,
-  key_hint text NOT NULL,                     -- last 4 chars only, e.g. '...9a4F'
+  key_hint text NOT NULL,                     -- last 4 chars only, e.g. '...9a4F' (allow '-', '_')
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'invalid', 'revoked')),
+  CHECK (status = 'revoked' OR (encrypted_key IS NOT NULL AND wrapped_dek IS NOT NULL)),
   last_validated_at timestamptz,
   created_by uuid NOT NULL REFERENCES users,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -2107,6 +2108,21 @@ ALTER TABLE run_steps ADD COLUMN node_run_id uuid REFERENCES node_runs;
 
 **Tests:** cycles are rejected, a merge conflict escalates, a gate cannot be skipped, parallel nodes cannot exceed the budget.
 
+#### Individual AI employee interaction `[V1]` `[PROPOSED]`
+
+MVP keeps one shared task thread (`task_messages` with no recipient), sequential role turns, and structured inter-employee `handoffs`. In V1, direct user ↔ employee interaction extends that exact mechanism without introducing a parallel messaging architecture:
+
+- **Schema (`task_messages`):** add nullable `target_employee_id uuid REFERENCES ai_employees` (`NULL` = broadcast to all task participants; non-NULL = direct to that employee only), nullable `reply_to_message_id uuid REFERENCES task_messages`, and index `(task_id, target_employee_id, created_at)`. Enforce on insert that `target_employee_id` is in `task_participants` for that `task_id` and same `workspace_id`.
+- **Contracts (`contracts-v2`):**
+  - `openapi.yaml`: add nullable `targetEmployeeId` and `replyToMessageId` to `CreateTaskMessageRequest` / `TaskMessage`, and optional `?employeeId=` / `?scope=all|shared|direct` filters on `GET /tasks/{id}/messages`.
+  - `internal.yaml` & `common/port/`: add nullable `targetEmployeeId` to `Guidance` (`RunContextReader.Guidance`); `/internal/budget/reserve` returns only `target_employee_id IS NULL OR target_employee_id = request.employeeId`; `TaskMessages.markConsumed(...)` marks only messages delivered to and checkpointed for that employee (preventing one employee from consuming another's direct guidance).
+  - Read-only live reply path (optional `EMPLOYEE_REPLY` job / `POST /runs/{runId}/employees/{employeeId}/respond`) for status/Q&A while another employee works: uses the employee's role + latest verified checkpoint + its own thread only, with no write tools or sandbox mutation, still going through `BudgetService` and immutable `task_runs.execution_mode`.
+  - `activity.schema.json`: add `message.created` (with `employeeId` and `targetEmployeeId`) for live UI updates.
+- **Context separation (inside existing `StateGraph`):** keep four distinct buckets — (1) shared task context (contract, rules, repo state, checks, verified checkpoint), (2) broadcast guidance (`target_employee_id IS NULL`), (3) direct per-employee thread/instructions (`target_employee_id = E` or authored by `E`, **never** injected into other employees' prompts), and (4) structured inter-employee `handoffs`.
+- **Coexistence with collaboration:** user ↔ employee chat stays in `task_messages`; employee ↔ employee collaboration stays in `handoffs` (`handoff.schema.json`) and `task_findings`. If a direct instruction leads an employee (e.g., Bug Hunter) to discover a bug, it sends a normal structured hand-off to the Software Engineer rather than sharing the private user thread. Tool Gateway, contract exclusions, and budget caps remain authoritative.
+
+**Tests:** direct message reaches only the target employee; another employee's prompt excludes it; global consumption cannot drop another employee's unread guidance; cross-tenant/non-participant `targetEmployeeId` is rejected; `EMPLOYEE_REPLY` cannot mutate files or bypass budget/BYOK rules.
+
 ### Open decisions
 
 | # | Question | Needed by |
@@ -2181,7 +2197,7 @@ MVP exposes only Owner.
 | API | DTO validation, body size limits, CSRF, strict CORS, CSP and security headers |
 | Isolation | Workspace filter on every query, cache key, event channel and storage key; cross-tenant tests |
 | Secrets | Secret manager in production; none in code, logs, prompts, checkpoints, or sandbox; rotation runbook |
-| BYOK & Free Trial key isolation `[PROPOSED]` | Envelope encryption (AES-GCM DEK + KMS/Vault KEK) for `llm_provider_credentials`; `key_hint` (last 4 chars) only in API/UI; separate secret refs for SynForge Free Trial keys; strict workspace scoping; Python holds decrypted key in memory only for the active call and never writes it to LangGraph checkpoints or logs; Runner receives zero LLM keys; log redaction filters `sk-*`, `AIza*`, `Bearer *` |
+| BYOK & Free Trial key isolation `[PROPOSED]` | Envelope encryption (AES-256-GCM + random 96-bit IV + AAD binding `workspace_id\|id\|provider\|key_version`, DEK wrapped by KMS/Vault KEK; reject `local` outside `local` profile) for `llm_provider_credentials`; `key_hint` (last 4 chars) + `writeOnly: true` on input; **crypto-shred** (`encrypted_key`/`wrapped_dek` wiped) on disconnect/delete; **never auto-revoke user's upstream provider key** after a task; re-check `status = 'active'` before every LLM call (`BYOK_KEY_REVOKED` halts in-flight runs); **target production architecture routes provider calls through a Java LLM Proxy (`/internal/llm/complete`) so Python `/agents` never sees raw BYOK keys** (interim dev: `SecretStr`, no `LLM_API_KEY` env outside `local`, no body logging, fixed provider egress allow-list); Runner receives zero LLM keys; HMAC `request_hash` for `POST /llm/credentials`; redaction filters `sk-ant-*`, `sk-proj-*`, `sk-*`, `AIza*`, `Bearer *`, `x-api-key`, `[?&]key=`, plus exact active-key scrubbing |
 | GitHub tokens | Not persisted; private key in secret manager |
 | Sandbox | Non-root, read-only base, dropped capabilities, CPU/memory/disk/PID limits, deny-all egress except proxy, destroyed after use |
 | Prompt injection | Untrusted-data framing, tool allow-lists, deterministic policy, no secrets in context |
@@ -2196,6 +2212,7 @@ MVP exposes only Owner.
 | General API | 120 per min per user |
 | Task creation | 20 per hour per workspace |
 | Concurrent runs | 2 per workspace in MVP |
+| BYOK credential create / validate | 5 creates/hr, 10 validates/min per workspace `[PROPOSED]` |
 
 ### 18.4 Budget enforcement
 

@@ -1,7 +1,14 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { SignInPage } from '../features/auth/pages/SignInPage';
+import { ConnectGitHubPage } from '../features/github/pages/ConnectGitHubPage';
+import { OnboardingPage } from '../features/onboarding/pages/OnboardingPage';
+import { NewProjectPage } from '../features/projects/pages/NewProjectPage';
+import { ProjectDetailPage } from '../features/projects/pages/ProjectDetailPage';
+import { ProjectsPage } from '../features/projects/pages/ProjectsPage';
 import { AppLayout } from '../layouts/AppLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
-import { RequireAuth, RequireOnboarding } from './guards';
+import { SetupLayout } from '../layouts/SetupLayout';
+import { RequireAuth, RequireOnboarding, RequireWorkspace } from './guards';
 import { RoutePlaceholder } from './RoutePlaceholder';
 
 export const appRoutes: RouteObject[] = [
@@ -69,39 +76,21 @@ export const appRoutes: RouteObject[] = [
           />
         ),
       },
-      {
-        path: '/signin',
-        element: (
-          <RoutePlaceholder
-            title="Sign In"
-            routePattern="/signin"
-            description="GitHub, Google, and email-code sign-in flows land in A1-02."
-            suggestedLink={{ to: '/app', label: 'Continue to Workspace' }}
-          />
-        ),
-      },
+    ],
+  },
+  {
+    element: <SetupLayout />,
+    children: [
+      { path: '/signin', element: <SignInPage /> },
       {
         element: <RequireAuth />,
         children: [
+          { path: '/onboarding', element: <OnboardingPage /> },
           {
-            path: '/onboarding',
-            element: (
-              <RoutePlaceholder
-                title="Onboarding"
-                routePattern="/onboarding"
-                description="Three skippable onboarding questions (A1-02)."
-              />
-            ),
-          },
-          {
-            path: '/connect/github',
-            element: (
-              <RoutePlaceholder
-                title="Connect GitHub"
-                routePattern="/connect/github"
-                description="Explained, revocable GitHub App access or sample-project path (A1-03)."
-              />
-            ),
+            element: <RequireWorkspace />,
+            children: [
+              { path: '/connect/github', element: <ConnectGitHubPage /> },
+            ],
           },
         ],
       },
@@ -114,197 +103,175 @@ export const appRoutes: RouteObject[] = [
         element: <RequireOnboarding />,
         children: [
           {
-            element: <AppLayout />,
+            element: <RequireWorkspace />,
             children: [
               {
-                path: '/app',
-                element: (
-                  <RoutePlaceholder
-                    title="Today"
-                    routePattern="/app"
-                    description="Questions, active progress, pending approvals, and recent results."
-                  />
-                ),
-              },
-              {
-                path: '/projects',
-                element: (
-                  <RoutePlaceholder
-                    title="Projects"
-                    routePattern="/projects"
-                    description="Connected repositories and sample project overview."
-                  />
-                ),
-              },
-              {
-                path: '/projects/new',
-                element: (
-                  <RoutePlaceholder
-                    title="New Project"
-                    routePattern="/projects/new"
-                    description="Choose a repository to analyze or start with the sample project."
-                  />
-                ),
-              },
-              {
-                path: '/projects/:id',
-                element: (
-                  <RoutePlaceholder
-                    title="Project Detail"
-                    routePattern="/projects/:id"
-                    description="Briefing, health status, limitations, permissions, and project rules."
-                  />
-                ),
-              },
-              {
-                path: '/team',
-                element: (
-                  <RoutePlaceholder
-                    title="My Team"
-                    routePattern="/team"
-                    description="Hired AI employees, roles, availability, and performance."
-                  />
-                ),
-              },
-              {
-                path: '/team/hire',
-                element: (
-                  <RoutePlaceholder
-                    title="Hire AI Employee"
-                    routePattern="/team/hire"
-                    description="Role catalogue for hiring AI engineering employees."
-                  />
-                ),
-              },
-              {
-                path: '/team/:id',
-                element: (
-                  <RoutePlaceholder
-                    title="AI Employee Profile"
-                    routePattern="/team/:id"
-                    description="Employee status, permissions, spending limit, and track record."
-                  />
-                ),
-              },
-              {
-                path: '/team/:id/first-day',
-                element: (
-                  <RoutePlaceholder
-                    title="First Day Experience"
-                    routePattern="/team/:id/first-day"
-                    description="Introduction, optional demo task, access grants, and spending limit."
-                  />
-                ),
-              },
-              {
-                path: '/work',
-                element: (
-                  <RoutePlaceholder
-                    title="Work"
-                    routePattern="/work"
-                    description="Tasks, plans, active runs, requested changes, and reviews."
-                  />
-                ),
-              },
-              {
-                path: '/work/new',
-                element: (
-                  <RoutePlaceholder
-                    title="New Task"
-                    routePattern="/work/new"
-                    description="Describe work in plain language to draft a Work Contract."
-                  />
-                ),
-              },
-              {
-                path: '/work/:id',
-                element: (
-                  <RoutePlaceholder
-                    title="Task Detail"
-                    routePattern="/work/:id"
-                    description="Work Contract, live activity timeline, and specialist collaboration."
-                  />
-                ),
-              },
-              {
-                path: '/work/:id/review',
-                element: (
-                  <RoutePlaceholder
-                    title="Review Result"
-                    routePattern="/work/:id/review"
-                    description="Diff review, check summary, warnings, and decision controls."
-                  />
-                ),
-              },
-              {
-                path: '/work/:id/passport',
-                element: (
-                  <RoutePlaceholder
-                    title="Trust Passport"
-                    routePattern="/work/:id/passport"
-                    description="Signed evidence record showing Proven, Checked, and Not verified items."
-                  />
-                ),
-              },
-              {
-                path: '/knowledge',
-                element: (
-                  <RoutePlaceholder
-                    title="Knowledge"
-                    routePattern="/knowledge"
-                    description="Project decisions, rules, and shared context."
-                  />
-                ),
-              },
-              {
-                path: '/trust',
-                element: (
-                  <RoutePlaceholder
-                    title="Trust"
-                    routePattern="/trust"
-                    description="Track records, spending limits, and Trust Passports."
-                  />
-                ),
-              },
-              {
-                path: '/trust/:employeeId',
-                element: (
-                  <RoutePlaceholder
-                    title="Employee Trust Record"
-                    routePattern="/trust/:employeeId"
-                    description="Per-employee verification history and performance summary."
-                  />
-                ),
-              },
-              {
-                path: '/control-room',
-                element: (
-                  <RoutePlaceholder
-                    title="Control Room"
-                    routePattern="/control-room"
-                    description="Live team overview, spending, health, and emergency stop-all controls."
-                  />
-                ),
-              },
-              {
-                path: '/notifications',
-                element: (
-                  <RoutePlaceholder
-                    title="Notifications"
-                    routePattern="/notifications"
-                    description="In-app alerts, deep links, and notification preferences."
-                  />
-                ),
-              },
-              {
-                path: '/settings/*',
-                element: (
-                  <RoutePlaceholder
-                    title="Settings"
-                    routePattern="/settings/*"
-                    description="Profile, connections, permissions matrix, and spending limits."
-                  />
-                ),
+                element: <AppLayout />,
+                children: [
+                  {
+                    path: '/app',
+                    element: (
+                      <RoutePlaceholder
+                        title="Today"
+                        routePattern="/app"
+                        description="Questions, active progress, pending approvals, and recent results."
+                      />
+                    ),
+                  },
+                  { path: '/projects', element: <ProjectsPage /> },
+                  { path: '/projects/new', element: <NewProjectPage /> },
+                  { path: '/projects/:id', element: <ProjectDetailPage /> },
+                  {
+                    path: '/team',
+                    element: (
+                      <RoutePlaceholder
+                        title="My Team"
+                        routePattern="/team"
+                        description="Hired AI employees, roles, availability, and performance."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/team/hire',
+                    element: (
+                      <RoutePlaceholder
+                        title="Hire AI Employee"
+                        routePattern="/team/hire"
+                        description="Role catalogue for hiring AI engineering employees."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/team/:id',
+                    element: (
+                      <RoutePlaceholder
+                        title="AI Employee Profile"
+                        routePattern="/team/:id"
+                        description="Employee status, permissions, spending limit, and track record."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/team/:id/first-day',
+                    element: (
+                      <RoutePlaceholder
+                        title="First Day Experience"
+                        routePattern="/team/:id/first-day"
+                        description="Introduction, optional demo task, access grants, and spending limit."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/work',
+                    element: (
+                      <RoutePlaceholder
+                        title="Work"
+                        routePattern="/work"
+                        description="Tasks, plans, active runs, requested changes, and reviews."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/work/new',
+                    element: (
+                      <RoutePlaceholder
+                        title="New Task"
+                        routePattern="/work/new"
+                        description="Describe work in plain language to draft a Work Contract."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/work/:id',
+                    element: (
+                      <RoutePlaceholder
+                        title="Task Detail"
+                        routePattern="/work/:id"
+                        description="Work Contract, live activity timeline, and specialist collaboration."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/work/:id/review',
+                    element: (
+                      <RoutePlaceholder
+                        title="Review Result"
+                        routePattern="/work/:id/review"
+                        description="Diff review, check summary, warnings, and decision controls."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/work/:id/passport',
+                    element: (
+                      <RoutePlaceholder
+                        title="Trust Passport"
+                        routePattern="/work/:id/passport"
+                        description="Signed evidence record showing Proven, Checked, and Not verified items."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/knowledge',
+                    element: (
+                      <RoutePlaceholder
+                        title="Knowledge"
+                        routePattern="/knowledge"
+                        description="Project decisions, rules, and shared context."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/trust',
+                    element: (
+                      <RoutePlaceholder
+                        title="Trust"
+                        routePattern="/trust"
+                        description="Track records, spending limits, and Trust Passports."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/trust/:employeeId',
+                    element: (
+                      <RoutePlaceholder
+                        title="Employee Trust Record"
+                        routePattern="/trust/:employeeId"
+                        description="Per-employee verification history and performance summary."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/control-room',
+                    element: (
+                      <RoutePlaceholder
+                        title="Control Room"
+                        routePattern="/control-room"
+                        description="Live team overview, spending, health, and emergency stop-all controls."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/notifications',
+                    element: (
+                      <RoutePlaceholder
+                        title="Notifications"
+                        routePattern="/notifications"
+                        description="In-app alerts, deep links, and notification preferences."
+                      />
+                    ),
+                  },
+                  {
+                    path: '/settings/*',
+                    element: (
+                      <RoutePlaceholder
+                        title="Settings"
+                        routePattern="/settings/*"
+                        description="Profile, connections, permissions matrix, and spending limits."
+                      />
+                    ),
+                  },
+                ],
               },
             ],
           },

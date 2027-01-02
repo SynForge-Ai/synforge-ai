@@ -1,5 +1,21 @@
 # Development log — Shivam (Technical Lead)
 
+## 2026-12-30
+- **Phase / task:** M0 / Contract Freeze (`contracts-v1`) & Status Board Closeout
+- **Status:** COMPLETE (`S0-01`/`S0-02` follow-up pending)
+- **Files changed:** `SYNFORGE-WORKPLAN FINAL.md`, `docs/devlog/shivam.md`
+- **Work completed:**
+  - Pulled `origin/dev` (`48657a6`), confirming PR #28 (`shivam`), PR #29 (Kush `K0-03`: BYOK & Free Trial endpoints + error codes + 5 fixtures in `contracts/openapi.yaml`), and PR #31 (Ayush `A0-03`: generated `apps/web/src/shared/api/generated/schema.ts` and typed `me.fixture.ts`) are all merged.
+  - Opened/merged PR #32 (`dev` → `main`, merge commit `c9b8043`) and pushed annotated tag **`contracts-v1`** (`0e337fe` → `c9b8043`) to `origin`.
+  - Marked Phase 0 **COMPLETE** on the Status Board and ticked completed M0 checklist items in `SYNFORGE-WORKPLAN FINAL.md`.
+  - Marked Phase 1 **IN PROGRESS** on the Status Board and Milestone 1 header (`contracts-v1` unlocked).
+  - Audited multi-agent messaging (`task_messages`, `contracts/openapi.yaml`, `contracts/internal.yaml`, `RunContextReader`, `TaskMessages`, `agents/app/main.py`) and recorded **`ADR-COLLAB-01`**: individual AI employee chat is deferred to **V1 (Phase 7 / `contracts-v2`)** — documented under TA §17.1 and Workplan Milestone 7 (`P7-04`, `K7-04`, `A7-04`, `[PROPOSED]`) with zero impact on MVP / `contracts-v1`.
+  - Completed defensive **BYOK API key security audit** (no code exists yet; flagged `SEC-01`–`SEC-11` across `contracts/internal.yaml`, `contracts/openapi.yaml`, `docker-compose.yml`, `V9` spec, and empty `policy.yaml`). Recorded approved **`ADR-SEC-01`** and tightened TA §6.7/§18.3 and Workplan `P2-04`/`K2-05`/`A2-05` (`zero-key Python` Java LLM proxy target, AES-256-GCM AAD + crypto-shredding, per-call `status='active'` check, never auto-revoke upstream key, expanded + exact-key redaction, rate limits).
+- **Tests performed:** Verified remote `refs/tags/contracts-v1` and `48657a6` ancestry in `origin/main` (`c9b8043`); local Git fetch/push used `-c http.sslBackend=openssl` (full TLS verification enabled) due to Windows `schannel` `SEC_E_UNTRUSTED_ROOT`.
+- **Issues:** `S0-01` (`.github/CODEOWNERS`, `.github/pull_request_template.md`, GitHub branch protection) and `S0-02` (`infra/scripts/check-ownership.sh` wired into `ci.yml`) still open as follow-up.
+- **Next steps:** Complete `S0-01`/`S0-02`; have Kush, Piyush, and Ayush sync personal branches onto `main`/`dev` and begin Phase 1.
+- **Hours spent / remaining estimate:** —
+
 ## 2026-12-28
 - **Phase / task:** M0 / Leadership, ADR Decisions, Architecture Revision & Doc Cleanup
 - **Status:** IN PROGRESS
