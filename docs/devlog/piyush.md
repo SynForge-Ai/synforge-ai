@@ -1,3 +1,72 @@
+## 2027-01-01
+- **Phase / task:** Phase 1 / P1-02 `RunnerClient`
+- **Status:** READY FOR INTEGRATION (depends on `contracts/runner.yaml`, PR 38)
+- **Files changed:** `server/src/main/java/ai/synforge/sandbox/{RunnerClient,RunnerException}.java`; `server/src/test/java/ai/synforge/sandbox/{RunnerClientTest,RunnerClientIT}.java`; `docs/devlog/piyush.md`
+- **Work completed:** The server can create a sandbox, upload a project, run commands, get the patch and destroy the sandbox. Sandboxes are destroyed when the work fails or the run is cancelled, also if the runner answers only after the caller has given up. Destroying is tried three times; nothing else is retried, because a command may already have run.
+- **Tests performed:** `cd server && ./mvnw test`: 238 run, 0 failures (20 new, with a stub runner). `RunnerClientIT`: 3 run, 0 failures, with the real runner and Docker. Messages are checked against `contracts/runner.yaml`.
+- **Issues:** If the server crashes, its sandboxes stay until their maximum lifetime (2 hours) and count towards the limit of 4. Crash recovery is P3-05 and P3-06. Output is not redacted here; the caller must do that. `RunnerClientIT` builds the runner first, so the server CI job takes longer.
+- **Next steps:** P1-03 `ProjectAnalyzer`. Dependency downloads still need the registry proxy (Kush).
+- **Hours spent / remaining estimate:** 0.1 / 0 (estimated from commit times)
+
+## 2027-01-01
+- **Phase / task:** Phase 1 / P1-01 runner API; P1-05 review follow-up; contract changes from the PR 37 review
+- **Status:** IN REVIEW (needs Shivam; label `contract-change`)
+- **Files changed:** `contracts/runner.yaml`; `runner/{pom.xml,API-PROPOSAL.md}`; `runner/src/**`; `common/port/BudgetService.java`, its fake and contract test; `server/.../agentclient/{AgentTokens,InternalSecurityConfig,InternalService,InternalController}.java` and two tests; `docs/devlog/piyush.md`
+- **Work completed:** The runner API is built and checked against the new `contracts/runner.yaml`. Archives over 256 MB are refused, at most 4 sandboxes run at once on a machine, and outside `local` and `ci` the runner starts only on a loopback address. `BudgetService.settle` and `release` take the scope: a reservation of another run or workspace gives `NOT_FOUND`. Secrets padded with spaces are refused.
+- **Tests performed:** `cd server && ./mvnw test`: 218 run, 0 failures. Runner, as separate Maven goals: 22 unit tests and 30 with real containers, 0 failures. Packaged runner over HTTP: upload, command, diff and destroy work on the Java and Python images too; a fifth sandbox gets 503; `0.0.0.0` without profile `local` stops startup.
+- **Issues:**
+  1. **Shivam:** approve `contracts/runner.yaml`, the 256 MB archive limit, the limit of 4 sandboxes (4 GB each, so 16 GB) and the error body `{message}`.
+  2. **Shivam:** the budget scope compares workspace and run, not the employee, because a settle request names none. Drafts of one workspace have no run, so they are not separated from each other. The port table in Workplan section 0 needs the new signatures.
+  3. **Kush:** `BudgetService` must pass the extended contract test (K2-03). Still open: the registry proxy, and the two `AGENT_*` secrets in `.env.example` and compose.
+  4. Not done: `ContractDrafter.DraftRequest` and `/internal/llm/complete`. They belong in one contract change before P2-02.
+- **Next steps:** P1-02 `RunnerClient`.
+- **Hours spent / remaining estimate:** 0.3 / 0 (estimated from commit times)
+
+## 2026-12-31
+- **Phase / task:** Phase 1 / P1-01 runner: upload and diff
+- **Status:** IN PROGRESS (the HTTP endpoints wait for Shivam's approval of `runner/API-PROPOSAL.md`)
+- **Files changed:** `runner/API-PROPOSAL.md`; `runner/src/main/java/ai/synforge/runner/{ExecService,DiffException,SandboxLimits}.java`; `runner/src/main/resources/application.yml`; `runner/src/test/java/ai/synforge/runner/{SandboxFilesIT,ExecServiceIT,SandboxLimitsTest}.java`; `docs/devlog/piyush.md`
+- **Work completed:** The runner can unpack a project archive in a sandbox and return all changes since then as a git patch. The archive is unpacked inside the sandbox, so a hostile one cannot reach the runner. The patch keeps exact bytes, including binary files and line endings. It is never cut: a patch over 10 MB is refused.
+- **Tests performed:** Unit tests, `ExecServiceIT` and `SandboxFilesIT` in `runner/`, run as separate Maven goals: 39 run, 0 failures (14 unit tests, 25 with real containers on Docker 29.2.1 and `runc`). Covers damaged, oversized and path-escaping archives, and applying a patch to fresh files gives identical files. Only the Node.js image was tested with upload and diff.
+- **Issues:** Still open from 2026-12-30: approval of the runner API, and the registry proxy (Kush). New values to approve: 10 MB per diff, 2 minutes per upload or diff, error `422`. New files that `.gitignore` names are not in the patch.
+- **Next steps:** After approval: `SandboxController`, then P1-02 `RunnerClient`.
+- **Hours spent / remaining estimate:** 0.6 / 0.3 (estimated from commit times)
+
+## 2026-12-30
+- **Phase / task:** Phase 1 / P1-05 Java and Python connection
+- **Status:** IN REVIEW (security change and one port gap need Shivam, see Issues)
+- **Files changed:** `server/src/main/java/ai/synforge/agentclient/**` and its tests; `agents/app/{tokens,errors,platform,main}.py`; `agents/tests/{test_tokens,test_platform}.py`; `agents/.env.example`; `docs/devlog/piyush.md`
+- **Work completed:** Java can call all four routes of the agent service. Python can call `/internal/budget/reserve`, `/internal/budget/settle` and `/internal/events`, each with a token and an idempotency key. Tokens are tied to one run, draft or briefing and expire. Python can check a token but cannot create one, and cannot see the workspace, job or fence. Agent text is redacted before it is stored.
+- **Tests performed:** `cd server && ./mvnw package`: 217 run, 0 failures. `cd agents && pytest -q`: 136 passed. Messages of both sides are checked against `contracts/internal.yaml`, and one fixed token is checked in both languages. Started the server with PostgreSQL: a bad token from the Python client gets 401.
+- **Issues:**
+  1. **Shivam (security, contract change):** `BudgetService.settle` takes only a reservation ID, so a run could settle the reservation of another run or workspace if it knew the ID. It needs the scope as well.
+  2. **Shivam (contract change):** `ContractDrafter.DraftRequest` has no workspace ID and no model settings, but C10 needs both. Needed for P2-02.
+  3. **Shivam (review):** `/internal/**` has its own security chain in `agentclient/InternalSecurityConfig`, and the token format is proposed.
+  4. **Kush:** add `AGENT_TOKEN_SECRET` (server only) and `AGENT_SHARED_SECRET` (server and agents) to `.env.example` and compose. At least 32 characters and different. Outside profiles `local` and `ci` the server does not start without them. nginx must not expose `/internal`.
+  5. Not built: `/internal/tools` (P3-03), checkpoints and failover (P3-07). The events `handoff.created`, `finding.raised` and `graph.stopped` get 409 until something handles them. Real models have no price yet, so they are refused (D-06).
+- **Next steps:** Shivam reviews. Then P1-02 once the runner API is approved.
+- **Hours spent / remaining estimate:** 0.2 / 0 (estimated from commit times)
+
+## 2026-12-30
+- **Phase / task:** Phase 1 / P1-04 model layer
+- **Status:** READY FOR INTEGRATION
+- **Files changed:** `agents/llm/{__init__,config,errors,fake,gateway}.py`; `agents/tests/test_llm_gateway.py`; `agents/requirements.txt`; `docs/devlog/piyush.md`
+- **Work completed:** One gateway for all model calls: timeout, limited retries with backoff, checked answers and tool calls, and exactly one repair of an unusable answer. Answers that were cut off never run a tool. Provider errors become one set of categories and never contain the key or the provider's message. A fake model plays back recorded replies.
+- **Tests performed:** `cd agents && pytest -q`: 136 passed (38 for the gateway).
+- **Issues:** Only the fake model works. Budget calls and redaction before sending follow in P2-03, real providers in P2-04. Reference 8.1 says 3 retries, section 5 says `LLM_MAX_RETRIES=2`; section 5 is used.
+- **Next steps:** P2-02 and P2-03 build on it.
+- **Hours spent / remaining estimate:** 0.1 / 0 (estimated from commit times)
+
+## 2026-12-30
+- **Phase / task:** Phase 1 / P1-01 runner: command execution and limits
+- **Status:** IN PROGRESS (API and registry proxy need answers, see Issues)
+- **Files changed:** `runner/pom.xml`; `runner/API-PROPOSAL.md`; `runner/src/main/java/ai/synforge/runner/{ExecService,OutputLimiter,SandboxLimits,SandboxException}.java`; `runner/src/main/resources/application.yml`; `runner/src/test/java/ai/synforge/runner/{ExecServiceIT,OutputLimiterTest,SandboxLimitsTest}.java`; `runner/src/test/resources/junit-platform.properties`; `docs/devlog/piyush.md`
+- **Work completed:** The runner can create a sandbox, run a command in it and destroy it. Sandboxes are non-root and read-only, have no capabilities or network, and have CPU, memory, process and disk limits. After every command all its processes are killed; if that cannot be confirmed, the sandbox is destroyed. Output is capped, keeping the start and the end. A sandbox removes itself after its maximum lifetime, even if the runner has crashed.
+- **Tests performed:** `cd runner && ./mvnw verify`: 29 run, 0 failures (14 unit tests, 15 with real containers on Docker 29.2.1 and `runc`). Covers timeout, background processes, fork bomb, full disk, memory, blocked network and metadata address, and no runner environment in the sandbox.
+- **Issues:** No contract defines the runner API or the limit values, so both are proposed in `runner/API-PROPOSAL.md` for Shivam. Kush: which registry proxy will `infra/` provide? Without it, dependency downloads fail. Not tested on gVisor (P6-01). `SandboxController`, upload and diff are not built.
+- **Next steps:** Shivam reviews the proposal; then build the controller, upload and diff. Meanwhile P1-04 or P1-05.
+- **Hours spent / remaining estimate:** 0.2 / 0.9 (estimated from commit times)
+
 ## 2026-12-28
 - **Phase / task:** M0 / P0-04 follow-up: C10 additions for BYOK and Execution Memory (Reference 9.9, 9.10)
 - **Status:** IN REVIEW (needs Shivam's approval; label `contract-change`)

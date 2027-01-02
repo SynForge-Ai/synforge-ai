@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { buttonClasses } from '../shared/ui';
 
 interface RoutePlaceholderProps {
   title: string;
@@ -18,9 +19,9 @@ export function RoutePlaceholder({
 
   return (
     <section className="mx-auto max-w-3xl space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="font-mono text-xs text-slate-500">{routePattern}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">{title}</h1>
+      <div className="sf-rise rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <p className="font-mono text-xs text-slate-600">{routePattern}</p>
+        <h1 className="mt-1 font-display text-[27px] leading-tight font-medium text-slate-900">{title}</h1>
         <p className="mt-2 text-sm text-slate-600">{description}</p>
 
         {entries.length > 0 && (
@@ -41,7 +42,7 @@ export function RoutePlaceholder({
           <div className="mt-5">
             <Link
               to={suggestedLink.to}
-              className="inline-flex items-center rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+              className={buttonClasses()}
             >
               {suggestedLink.label}
             </Link>

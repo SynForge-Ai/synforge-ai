@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Logo } from '../shared/ui';
 
 const publicNavItems = [
   { to: '/how-it-works', label: 'How it works' },
@@ -13,8 +14,8 @@ export function PublicLayout() {
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <Link to="/" className="text-lg font-semibold tracking-tight">
-            SynForge AI
+          <Link to="/">
+            <Logo />
           </Link>
 
           <nav
@@ -36,7 +37,7 @@ export function PublicLayout() {
             ))}
             <Link
               to="/signin"
-              className="rounded-lg bg-slate-900 px-3 py-1.5 font-medium text-white transition hover:bg-slate-700"
+              className="inline-flex min-h-10 items-center rounded-full bg-zinc-950 px-5 font-medium text-white transition hover:bg-zinc-800"
             >
               Sign in
             </Link>
@@ -48,8 +49,8 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        SynForge AI — placeholder shell (A0-01)
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-600">
+        SynForge AI
       </footer>
     </div>
   );

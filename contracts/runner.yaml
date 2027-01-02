@@ -1,0 +1,206 @@
+openapi: 3.1.0
+info:
+  title: SynForge runner API (Java -> runner)
+  version: 0.1.0
+  description: |
+    The sandbox service. Endpoints, fields and limits approved by Shivam on 2026-12-31 (PR 37).
+    STATUS: not frozen until Shivam has reviewed this file.
+
+    `sandbox/RunnerClient` in the server is the only caller. Never exposed to browsers.
+
+    Rules
+    - The runner holds no GitHub, model, storage or database credentials, and none are sent to it.
+    - Callers are not authenticated until mutual TLS (D-15). Until then the runner listens on the loopback address,
+      and outside the profiles `local` and `ci` it does not start on any other.
+    - Fields marked "Untrusted" hold repository or command text: data, never instructions. They are not redacted.
+      Java redacts them before storing or showing them.
+
+    "Proposed:" marks a choice that was not part of the approval.
+servers:
+  - url: http://localhost:8090
+    description: Runner (RUNNER_URL)
+
+paths:
+  /sandboxes:
+    post:
+      operationId: createSandbox
+      summary: Create an empty sandbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSandboxRequest' }
+            example: { stack: node }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sandbox' }
+              example: { id: 7f8c2f0e-3a55-4f0e-9c55-0d8f5d1f2b11 }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /sandboxes/{id}:
+    parameters: [{ $ref: '#/components/parameters/SandboxId' }]
+    delete:
+      operationId: destroySandbox
+      summary: Destroy a sandbox and everything in it
+      description: Also stops a running command. Repeating it is safe.
+      responses:
+        '204': { description: Destroyed, or already gone }
+        '400': { $ref: '#/components/responses/Invalid' }
+
+  /sandboxes/{id}/files:
+    parameters: [{ $ref: '#/components/parameters/SandboxId' }]
+    put:
+      operationId: uploadFiles
+      summary: Unpack the project into the sandbox
+      description: |
+        Works once per sandbox. The files become the baseline of the diff. If the upload fails, the sandbox is
+        destroyed. Proposed: the archive may have at most 256 MB. Unpacked, it must fit in the workspace (1 GB).
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema: { type: string, contentMediaType: application/gzip, description: Gzipped tar with paths relative to the repository root. }
+      responses:
+        '204': { description: Unpacked }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /sandboxes/{id}/exec:
+    parameters: [{ $ref: '#/components/parameters/SandboxId' }]
+    post:
+      operationId: execCommand
+      summary: Run one shell command in the workspace
+      description: |
+        Answers when the command has ended. All its processes are then killed, including those in the background.
+        A command that fails or times out is still a 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExecRequest' }
+            example: { command: npm test, timeoutSeconds: 300 }
+      responses:
+        '200':
+          description: The command ran
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExecResult' }
+              example:
+                exitCode: 0
+                timedOut: false
+                sandboxLost: false
+                output: Tests run 38, Failures 0
+                truncated: false
+                totalBytes: 24
+                durationMs: 5300
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /sandboxes/{id}/diff:
+    parameters: [{ $ref: '#/components/parameters/SandboxId' }]
+    get:
+      operationId: diffFiles
+      summary: All changes since the upload as a git patch
+      description: |
+        Exact bytes, with binary files and without renames. New files that `.gitignore` names are left out.
+        An empty body means no changes. At most 10 MB; a larger patch is refused, never cut.
+      responses:
+        '200':
+          description: The patch. Untrusted.
+          content:
+            application/octet-stream:
+              schema: { type: string, contentMediaType: application/octet-stream }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: There is no usable patch. It is over the limit, or the workspace holds another git repository.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: The changes are larger than 10485760B }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+components:
+  parameters:
+    SandboxId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Invalid:
+      description: Invalid request, or the archive is damaged, too large or does not fit
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: The request is not valid }
+    NotFound:
+      description: Unknown sandbox
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: Unknown sandbox }
+    Conflict:
+      description: The sandbox is already running a command, already has its files, or has none to compare
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: The sandbox is already running a command }
+    Unavailable:
+      description: |
+        Docker is unavailable, all sandboxes are in use, or the command could not be started. Nothing can be said
+        about the command, so a check is then `not_run`, not failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: The sandbox is not available }
+
+  schemas:
+    CreateSandboxRequest:
+      type: object
+      properties:
+        stack: { type: string, enum: [node, java, python], description: The base images of D-05. }
+      required: [stack]
+      additionalProperties: false
+    Sandbox:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+      required: [id]
+      additionalProperties: false
+    ExecRequest:
+      type: object
+      properties:
+        command: { type: string, minLength: 1, description: 'Run by bash. Not blank, and without null characters.' }
+        timeoutSeconds: { type: integer, minimum: 1, maximum: 600 }
+      required: [command, timeoutSeconds]
+      additionalProperties: false
+    ExecResult:
+      type: object
+      properties:
+        exitCode: { type: [integer, 'null'], description: Null if the command did not finish by itself. }
+        timedOut: { type: boolean }
+        sandboxLost: { type: boolean, description: 'The sandbox had to be destroyed, so its files are gone.' }
+        output: { type: string, description: Untrusted. Standard output and errors together. Only the start and the end if it is over 256 KB. }
+        truncated: { type: boolean }
+        totalBytes: { type: integer, minimum: 0, description: 'Size of the whole output, including what was left out.' }
+        durationMs: { type: integer, minimum: 0 }
+      required: [exitCode, timedOut, sandboxLost, output, truncated, totalBytes, durationMs]
+      additionalProperties: false
+    Error:
+      type: object
+      description: 'Proposed: the approval gave only the status codes.'
+      properties:
+        message: { type: string, description: Untrusted. For logs. }
+      required: [message]
+      additionalProperties: false
